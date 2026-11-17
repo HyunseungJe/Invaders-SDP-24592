@@ -17,9 +17,7 @@ import java.util.logging.Logger;
 
 import screen.Screen;
 import hud.FloatingScoreHud;
-import currency.PermanentUpgrade;
 import currency.PlayerAssetsState;
-import currency.ShopCatalog.Category;
 import shop.ShopController.SaveStatus;
 import shop.ShopProduct;
 import records.Achievement;
@@ -132,6 +130,9 @@ public final class DrawManager {
     private static Font fontBig;
     /** Big sized font properties. */
     private static FontMetrics fontBigMetrics;
+
+    /** Draws the shop screen. */
+    private final ShopDrawer shopDrawer = new ShopDrawer(this);
 
     /** Options of the settings menu, in order. */
     private static final String[] SETTINGS_MENU_OPTIONS = { "Audio", "Controls", "Gameplay", "Back" };
@@ -260,6 +261,57 @@ public final class DrawManager {
      */
     public void setFrame(final Frame currentFrame) {
         frame = currentFrame;
+    }
+
+    /*
+     * Shared drawing state for the area classes in this package (ShopDrawer and the ones that follow).
+     * initDrawing replaces the graphics context and the font metrics on every frame, so area classes must call
+     * these on each use and never store the result.
+     */
+
+    /**
+     * Returns the graphics context of the frame being drawn.
+     *
+     * @return Back buffer graphics of the current frame.
+     */
+    Graphics getBackBufferGraphics() {
+        return backBufferGraphics;
+    }
+
+    /**
+     * Returns the normal sized font.
+     *
+     * @return Normal sized font.
+     */
+    Font getRegularFont() {
+        return fontRegular;
+    }
+
+    /**
+     * Returns the metrics of the normal sized font for the current frame.
+     *
+     * @return Normal sized font properties.
+     */
+    FontMetrics getRegularFontMetrics() {
+        return fontRegularMetrics;
+    }
+
+    /**
+     * Returns the big sized font.
+     *
+     * @return Big sized font.
+     */
+    Font getBigFont() {
+        return fontBig;
+    }
+
+    /**
+     * Returns the metrics of the big sized font for the current frame.
+     *
+     * @return Big sized font properties.
+     */
+    FontMetrics getBigFontMetrics() {
+        return fontBigMetrics;
     }
 
     /**
@@ -968,187 +1020,38 @@ public final class DrawManager {
                     screen.getHeight() / 2 + fontBigMetrics.getHeight() / 3);
     }
 
-    /** Draws the shop cards and purchase/save feedback. */
+    /**
+     * Draws the shop cards and purchase/save feedback. The drawing itself lives in {@link ShopDrawer}.
+     *
+     * @param screen
+     *                          Screen to draw on.
+     * @param upgrades
+     *                          Products shown on the upgrades shelf.
+     * @param unlocks
+     *                          Products shown on the unlocks shelf.
+     * @param assets
+     *                          Player balance and owned content.
+     * @param section
+     *                          Selected section: 0 upgrades, 1 unlocks, 2 actions.
+     * @param upgradeIndex
+     *                          Selected product on the upgrades shelf.
+     * @param unlockIndex
+     *                          Selected product on the unlocks shelf.
+     * @param actionIndex
+     *                          Selected action when the actions section is active.
+     * @param feedback
+     *                          Result text of the last purchase attempt.
+     * @param purchaseSucceeded
+     *                          Whether the feedback reports a successful purchase.
+     * @param saveStatus
+     *                          Outcome of the last attempt to save the player's assets.
+     */
     public void drawShop(final Screen screen, final List<ShopProduct> upgrades,
             final List<ShopProduct> unlocks, final PlayerAssetsState assets, final int section,
             final int upgradeIndex, final int unlockIndex, final int actionIndex,
             final String feedback, final boolean purchaseSucceeded, final SaveStatus saveStatus) {
-        int width = screen.getWidth();
-        int height = screen.getHeight();
-        backBufferGraphics.setColor(Color.GREEN);
-        drawCenteredBigString(screen, "Shop", 34);
-        backBufferGraphics.setColor(Color.WHITE);
-        String credits = "Credits: " + assets.getBalance();
-        drawCenteredRegularString(screen, credits, 61);
-        drawIcon(Icon.COIN, width / 2 - fontRegularMetrics.stringWidth(credits) / 2
-                - Icon.COIN.getWidth() * 2 - 6, 47, 2);
-
-        int cardSize = Math.max(76, Math.min(120, Math.min((width - 80) / 3, (height - 248) / 2)));
-        drawShopShelf(screen, upgrades, assets, "Upgrades", "No upgrades available",
-                96, cardSize, upgradeIndex, section == 0);
-        drawShopShelf(screen, unlocks, assets, "Unlocks", "No unlocks available",
-                132 + cardSize, cardSize, unlockIndex, section == 1);
-
-        int actionsY = height - 96;
-        drawShopText("Back (Esc)", 31, actionsY, 12,
-                section == 2 && actionIndex == 0 ? Color.GREEN : Color.WHITE, 120);
-        if (saveStatus == SaveStatus.FAILED) {
-            drawShopText("Retry save (R)", width / 2, actionsY, 12,
-                    section == 2 && actionIndex == 1 ? Color.GREEN : Color.WHITE, width / 2 - 24);
-        }
-        backBufferGraphics.setColor(purchaseSucceeded ? Color.GREEN : Color.ORANGE);
-        drawShopCentered(screen, feedback, height - 70);
-        String saveMessage = saveStatus == SaveStatus.FAILED ? "Save failed. Progress kept this session."
-                : saveStatus == SaveStatus.SAVED ? "Progress saved." : "";
-        backBufferGraphics.setColor(saveStatus == SaveStatus.FAILED ? Color.ORANGE : Color.GRAY);
-        drawShopCentered(screen, saveMessage, height - 52);
-        backBufferGraphics.setColor(Color.GRAY);
-        drawShopCentered(screen, "Up/Down: section   Left/Right: product", height - 37);
-        drawShopCentered(screen, "WASD also works   Space/Enter: confirm", height - 21);
-    }
-
-    private void drawShopShelf(Screen screen, List<ShopProduct> products, PlayerAssetsState assets,
-            String heading, String emptyText, int top, int size, int index, boolean active) {
-        int width = screen.getWidth();
-        drawShopText(heading, 31, top - 12, 12, active ? Color.GREEN : Color.WHITE, width - 110);
-        String count = products.isEmpty() ? "0 / 0" : (index + 1) + " / " + products.size();
-        drawShopText(count, width - 70, top - 12, 10, Color.GRAY, 52);
-        if (products.isEmpty()) {
-            backBufferGraphics.setColor(Color.DARK_GRAY);
-            backBufferGraphics.drawRect(31, top, width - 63, size);
-            backBufferGraphics.setColor(Color.GRAY);
-            drawShopCentered(screen, emptyText, top + size / 2);
-            return;
-        }
-
-        int first = index / 3 * 3;
-        int end = Math.min(products.size(), first + 3);
-        int rowWidth = (end - first) * size + (end - first - 1) * 10;
-        int startX = (width - rowWidth) / 2;
-        for (int productIndex = first; productIndex < end; productIndex++) {
-            drawShopCard(products.get(productIndex), assets,
-                    startX + (productIndex - first) * (size + 10), top, size,
-                    active && productIndex == index);
-        }
-        if (products.size() > 1) {
-            int cy = top + size / 2;
-            backBufferGraphics.setColor(active ? Color.GREEN : Color.GRAY);
-            backBufferGraphics.fillPolygon(new int[] { 12, 18, 18 }, new int[] { cy, cy - 5, cy + 5 }, 3);
-            backBufferGraphics.fillPolygon(new int[] { width - 13, width - 19, width - 19 },
-                    new int[] { cy, cy - 5, cy + 5 }, 3);
-        }
-    }
-
-    private void drawShopCard(ShopProduct product, PlayerAssetsState assets,
-            int x, int y, int size, boolean selected) {
-        backBufferGraphics.setColor(selected ? Color.GREEN : Color.DARK_GRAY);
-        backBufferGraphics.drawRect(x, y, size, size);
-        boolean owned = assets.getUnlockedContentIds().contains(product.getId());
-        boolean available = product.isAvailableByDefault();
-        String badge = available ? "Available" : owned ? "Owned" : "";
-        drawShopText(badge, x + 7, y + 12, 9, Color.GRAY, size - 14);
-        backBufferGraphics.setColor(selected ? Color.GREEN : Color.WHITE);
-        drawShopProductIcon(product, x + size / 2, y + 18);
-        drawShopText(product.getName(), x + 9, y + 60, 11,
-                selected ? Color.GREEN : Color.WHITE, size - 18);
-        drawShopDescription(product.getDescription(), x + 9, y + 75, size - 18);
-        backBufferGraphics.setColor(Color.DARK_GRAY);
-        backBufferGraphics.drawLine(x + 9, y + size - 25, x + size - 9, y + size - 25);
-        String price = available || owned ? "Unlocked" : product.getPrice() + " C";
-        drawShopText(price, x + 9, y + size - 9, 11, available || owned ? Color.GRAY : Color.WHITE, size - 18);
-    }
-
-    private void drawShopProductIcon(ShopProduct product, int centerX, int y) {
-        if (product.getShipType() != null) {
-            boolean[][] sprite = ShipSprites.forType(product.getShipType());
-            backBufferGraphics.setColor(Color.WHITE);
-            for (int x = 0; x < sprite.length; x++) {
-                for (int row = 0; row < sprite[x].length; row++) {
-                    if (sprite[x][row]) {
-                        backBufferGraphics.fillRect(centerX - sprite.length + x * 2, y + 8 + row * 2, 2, 2);
-                    }
-                }
-            }
-            return;
-        }
-        PermanentUpgrade upgrade = PermanentUpgrade.forProduct(product.getId());
-        if (upgrade == null) {
-            drawShopCategoryIcon(product.getCategory() == Category.UNLOCKABLE, centerX - 10, y + 2);
-            return;
-        }
-        Icon icon = switch (upgrade) {
-        case HULL -> Icon.UPGRADE_HULL;
-        case ENGINE -> Icon.UPGRADE_ENGINE;
-        case RELOADER -> Icon.UPGRADE_RELOADER;
-        };
-        drawIcon(icon, centerX - icon.getWidth(), y, 2);
-    }
-
-    /** Neutral placeholders until content owners supply agreed product artwork. */
-    private void drawShopCategoryIcon(boolean permanent, int x, int y) {
-        if (permanent) {
-            backBufferGraphics.drawRect(x + 5, y, 10, 9);
-            backBufferGraphics.fillRect(x, y + 8, 21, 15);
-            backBufferGraphics.setColor(Color.BLACK);
-            backBufferGraphics.fillRect(x + 9, y + 12, 3, 7);
-        } else {
-            backBufferGraphics.drawRect(x, y + 3, 20, 19);
-            backBufferGraphics.drawRect(x + 1, y + 4, 18, 17);
-            backBufferGraphics.drawLine(x + 1, y + 9, x + 19, y + 9);
-            backBufferGraphics.drawRect(x + 7, y + 1, 6, 4);
-        }
-    }
-
-    private void drawShopDescription(String description, int x, int y, int width) {
-        backBufferGraphics.setFont(fontRegular.deriveFont(10f));
-        backBufferGraphics.setColor(Color.GRAY);
-        FontMetrics metrics = backBufferGraphics.getFontMetrics();
-        String remaining = description.trim();
-        for (int line = 0; line < 2 && !remaining.isEmpty(); line++) {
-            String text = remaining;
-            if (line == 0 && metrics.stringWidth(text) > width) {
-                int end = text.length();
-                while (end > 1 && metrics.stringWidth(text.substring(0, end)) > width)
-                    end--;
-                int space = text.lastIndexOf(' ', end);
-                if (space > 0)
-                    end = space;
-                text = remaining.substring(0, end);
-                remaining = remaining.substring(end).trim();
-            } else {
-                remaining = "";
-            }
-            drawShopLabel(text, x, y + line * 12, width);
-        }
-    }
-
-    private void drawShopText(String text, int x, int y, int size, Color color, int width) {
-        backBufferGraphics.setFont(fontRegular.deriveFont((float) size));
-        backBufferGraphics.setColor(color);
-        drawShopLabel(text, x, y, width);
-    }
-
-    private void drawShopCentered(final Screen screen, final String text, final int y) {
-        Font fitted = fontRegular.deriveFont(11f);
-        while (fitted.getSize() > 9
-                && backBufferGraphics.getFontMetrics(fitted).stringWidth(text) > screen.getWidth() - 32) {
-            fitted = fitted.deriveFont((float) fitted.getSize() - 1);
-        }
-        backBufferGraphics.setFont(fitted);
-        int x = Math.max(16, (screen.getWidth() - backBufferGraphics.getFontMetrics().stringWidth(text)) / 2);
-        drawShopLabel(text, x, y, screen.getWidth() - x - 16);
-    }
-
-    private void drawShopLabel(final String text, final int x, final int y, final int maxWidth) {
-        String label = text;
-        FontMetrics metrics = backBufferGraphics.getFontMetrics();
-        if (metrics.stringWidth(label) > maxWidth) {
-            while (!label.isEmpty() && metrics.stringWidth(label + "...") > maxWidth) {
-                label = label.substring(0, label.length() - 1);
-            }
-            label += "...";
-        }
-        backBufferGraphics.drawString(label, x, y);
+        shopDrawer.drawShop(screen, upgrades, unlocks, assets, section, upgradeIndex, unlockIndex,
+                actionIndex, feedback, purchaseSucceeded, saveStatus);
     }
 
     public void drawSettingsMenu(final Screen screen, final int selectedOption) {
