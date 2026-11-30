@@ -62,7 +62,7 @@ class UpgradeShopScreenTest {
     }
 
     @Test
-    void cardAdvancesBetweenPressesButHeldConfirmNeverBuysMoreTiers() {
+    void selectedUpgradeAdvancesBetweenPressesButHeldConfirmNeverBuysMoreTiers() {
         key(KeyEvent.VK_ENTER, true);
         for (int i = 0; i < 120; i++) screen.processInput(true);
         assertEquals(900, assets.getBalance());
@@ -78,7 +78,7 @@ class UpgradeShopScreenTest {
         assertEquals("Hull MAX", controller.getProducts().get(0).getName());
         tap(KeyEvent.VK_ENTER);
         assertEquals(150, assets.getBalance());
-        tap(KeyEvent.VK_RIGHT);
+        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_ENTER);
         assertEquals(1, PermanentUpgrade.ENGINE.getLevel(assets.snapshot()));
         assertEquals(50, assets.getBalance());
@@ -89,7 +89,7 @@ class UpgradeShopScreenTest {
 
     @Test
     void reenteringShopUsesTheNextTierWithoutReplayingHeldInput() {
-        tap(KeyEvent.VK_LEFT);
+        tap(KeyEvent.VK_UP);
         tap(KeyEvent.VK_SPACE);
         assertEquals(1, PermanentUpgrade.RELOADER.getLevel(assets.snapshot()));
         key(KeyEvent.VK_SPACE, true);
@@ -101,12 +101,12 @@ class UpgradeShopScreenTest {
     }
 
     @Test
-    void lowerRowBuysOnlySpeedsterAndUpperUpgradesStillWork() throws Exception {
+    void unlocksTabBuysOnlySpeedsterAndUpgradesStillWork() throws Exception {
         Path save = temp.resolve("assets.properties");
-        tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_RIGHT);
         for (int ship = 0; ship < entity.ShipType.values().length; ship++) {
             tap(KeyEvent.VK_ENTER);
-            tap(KeyEvent.VK_RIGHT);
+            tap(KeyEvent.VK_DOWN);
         }
         assertEquals(800, assets.getBalance());
         assertEquals(java.util.Collections.singleton("ship.speedster"),
@@ -114,13 +114,13 @@ class UpgradeShopScreenTest {
         assertTrue(Files.exists(save));
         assertEquals(ShopController.SaveStatus.SAVED, controller.getSaveStatus());
 
-        tap(KeyEvent.VK_UP);
+        tap(KeyEvent.VK_LEFT);
         tap(KeyEvent.VK_ENTER);
         assertEquals(700, assets.getBalance());
         assertEquals(java.util.Set.of("ship.speedster", PermanentUpgrade.HULL.getProductId(1)),
                 assets.snapshot().getUnlockedContentIds());
         byte[] written = Files.readAllBytes(save);
-        tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_RIGHT);
         tap(KeyEvent.VK_ENTER);
         assertArrayEquals(written, Files.readAllBytes(save));
         assertEquals(700, assets.getBalance());

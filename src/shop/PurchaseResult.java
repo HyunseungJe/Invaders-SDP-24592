@@ -6,6 +6,7 @@ public enum PurchaseResult {
     INVALID_PRODUCT_ID,
     PREREQUISITE_NOT_MET,
     UNKNOWN_PRODUCT,
+    PRODUCT_UNAVAILABLE,
     INSUFFICIENT_FUNDS,
     /** The product is owned or available by default. */
     ALREADY_AVAILABLE,

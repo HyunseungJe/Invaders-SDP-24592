@@ -4,23 +4,36 @@ import currency.PlayerAssetsState;
 
 /** Tier IDs and provisional balance values for permanent Campaign upgrades. */
 public enum PermanentUpgrade {
-    HULL("upgrade.hull", "Hull", new int[] {1, 2, 3}),
-    ENGINE("upgrade.engine", "Engine", new int[] {1, 2, 3}),
-    RELOADER("upgrade.reloader", "Reloader", new int[] {10, 20, 30});
+    HULL("upgrade.hull", "Hull", "Max lives", "+%d", new int[] {1, 2, 3}),
+    ENGINE("upgrade.engine", "Engine", "Move speed", "+%d", new int[] {1, 2, 3}),
+    RELOADER("upgrade.reloader", "Reloader", "Shot interval", "-%d%%", new int[] {10, 20, 30});
 
     private static final int[] PRICES = {100, 250, 500};
     private final String id;
     private final String name;
+    private final String effectName;
+    private final String bonusFormat;
     private final int[] bonuses;
 
-    PermanentUpgrade(String id, String name, int[] bonuses) {
+    PermanentUpgrade(String id, String name, String effectName, String bonusFormat, int[] bonuses) {
         this.id = id;
         this.name = name;
+        this.effectName = effectName;
+        this.bonusFormat = bonusFormat;
         this.bonuses = bonuses;
     }
 
     public String getName() {
         return name;
+    }
+
+    public String getEffectName() {
+        return effectName;
+    }
+
+    public String formatBonus(int level) {
+        int bonus = getBonus(level);
+        return bonus == 0 ? "Base" : bonusFormat.formatted(bonus);
     }
 
     public int getMaxLevel() {

@@ -18,7 +18,8 @@ public final class ShopProducts {
                 products.add(new ShopProduct(upgrade.getProductId(level),
                         upgrade.getName() + " " + level + "/" + upgrade.getMaxLevel(),
                         Category.UPGRADE, upgrade.getPrice(level),
-                        description(upgrade, level), upgrade.getRequiredUnlockId(level)));
+                        upgrade.getEffectName() + " " + upgrade.formatBonus(level) + ". Campaign.",
+                        upgrade.getRequiredUnlockId(level)));
             }
         }
         for (ShipType ship : ShipType.values()) {
@@ -28,7 +29,7 @@ public final class ShopProducts {
         return Collections.unmodifiableList(products);
     }
 
-    /** Keep one card per upgrade, advancing it only after a completed purchase. */
+    /** Keep one entry per upgrade, advancing it only after a completed purchase. */
     static List<ShopProduct> visibleProducts(Collection<ShopProduct> products, PlayerAssetsState assets) {
         List<ShopProduct> visible = new ArrayList<ShopProduct>();
         for (ShopProduct product : products) {
@@ -48,15 +49,5 @@ public final class ShopProducts {
             visible.add(product);
         }
         return Collections.unmodifiableList(visible);
-    }
-
-    private static String description(PermanentUpgrade upgrade, int level) {
-        int bonus = upgrade.getBonus(level);
-        switch (upgrade) {
-        case HULL: return "+" + bonus + " max lives. Campaign.";
-        case ENGINE: return "+" + bonus + " move speed. Campaign.";
-        case RELOADER: return "Shot interval -" + bonus + "%. Campaign.";
-        default: throw new IllegalArgumentException("Unknown upgrade.");
-        }
     }
 }

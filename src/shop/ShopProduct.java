@@ -5,7 +5,23 @@ import java.util.Locale;
 
 /** Immutable details of a shop product. */
 public final class ShopProduct {
-    public enum Category { UPGRADE, UNLOCKABLE }
+    public enum Category {
+        UPGRADE("Upgrades", "Permanent stat upgrade"),
+        UNLOCKABLE("Unlocks", "Permanent unlock"),
+        CONSUMABLE("Items", "Consumable item");
+
+        private final String label;
+        private final String defaultDescription;
+
+        Category(String label, String defaultDescription) {
+            this.label = label;
+            this.defaultDescription = defaultDescription;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
 
     private final String id;
     private final String name;
@@ -17,8 +33,7 @@ public final class ShopProduct {
     private final boolean availableByDefault;
 
     public ShopProduct(String id, String name, Category category, int price) {
-        this(id, name, category, price,
-                category == Category.UPGRADE ? "Permanent stat upgrade" : "Permanent unlock");
+        this(id, name, category, price, category == null ? null : category.defaultDescription);
     }
 
     public ShopProduct(String id, String name, Category category, int price,

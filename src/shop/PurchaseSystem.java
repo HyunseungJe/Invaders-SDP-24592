@@ -2,6 +2,7 @@ package shop;
 
 import currency.PlayerAssets;
 import java.util.Map;
+import shop.ShopProduct.Category;
 
 /** Checks product availability and applies purchases to the player's assets. */
 final class PurchaseSystem {
@@ -14,7 +15,8 @@ final class PurchaseSystem {
     }
 
     boolean isAvailable(ShopProduct product) {
-        return product.isAvailableByDefault() || assets.isUnlocked(product.getId());
+        return product.getCategory() != Category.CONSUMABLE
+                && (product.isAvailableByDefault() || assets.isUnlocked(product.getId()));
     }
 
     PurchaseResult purchase(String productId) {
@@ -24,6 +26,9 @@ final class PurchaseSystem {
         ShopProduct product = productsById.get(productId);
         if (product == null) {
             return PurchaseResult.UNKNOWN_PRODUCT;
+        }
+        if (product.getCategory() == Category.CONSUMABLE) {
+            return PurchaseResult.PRODUCT_UNAVAILABLE;
         }
         if (isAvailable(product)) {
             return PurchaseResult.ALREADY_AVAILABLE;

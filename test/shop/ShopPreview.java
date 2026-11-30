@@ -10,6 +10,7 @@ import engine.Core;
 import engine.DrawManager;
 import engine.FileManager;
 import engine.Frame;
+import engine.GameColors;
 import java.awt.Canvas;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
@@ -20,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import javax.imageio.ImageIO;
 import screen.ShopScreen;
 import javax.swing.JOptionPane;
@@ -27,6 +29,7 @@ import javax.swing.JOptionPane;
 /** Runs the shop with sample products and an isolated save file. */
 public final class ShopPreview {
     private static final Canvas KEY_SOURCE = new Canvas();
+    private static final String SAMPLE_ITEM = "preview.hyperfire";
     private static Path output;
 
     private ShopPreview() { }
@@ -44,9 +47,12 @@ public final class ShopPreview {
         frame.setTitle("Shop preview - sample products only");
         Core.getDrawManager().setFrame(frame);
         try {
-            PlayerAssets assets = ShopTestFixtures.fundedAssets();
-            ShopController controller = ShopTestFixtures.controller(assets, saveFile,
-                    ShopTestFixtures.previewProducts());
+            PlayerAssets assets = new PlayerAssets();
+            assets.restore(new PlayerAssetsState(1000, null, Map.of(SAMPLE_ITEM, 2)));
+            List<ShopProduct> products = new ArrayList<>(ShopTestFixtures.previewProducts());
+            products.add(new ShopProduct(SAMPLE_ITEM, "Hyperfire", Category.CONSUMABLE, 75,
+                    "Temporarily reduces the time between shots for eight seconds."));
+            ShopController controller = ShopTestFixtures.controller(assets, saveFile, products);
             if (smoke) {
                 smoke(frame, assets, controller, files, saveFile);
             } else {
@@ -80,7 +86,7 @@ public final class ShopPreview {
         int right = KeyEvent.VK_RIGHT;
         int escape = KeyEvent.VK_ESCAPE;
         int retry = KeyEvent.VK_R;
-        run(frame, shop, new int[] {0, space, space, space, 0, down, 0, space, 0, space, 0, escape},
+        run(frame, shop, new int[] {0, space, space, space, 0, right, 0, space, 0, space, 0, escape},
                 new String[] {"01-products", "02-upgrade", null, null, null, null, null,
                     "03-permanent", null, "04-already-owned", null, null});
         check(assets.getBalance() == 400, "Both purchase paths and held confirmation");
@@ -107,29 +113,37 @@ public final class ShopPreview {
                 && restored.getUnlockedContentIds().contains(ShopTestFixtures.UNLOCK), "Reload both assets");
 
         run(frame, ShopTestFixtures.controller(assets, saveFile, java.util.Collections.<ShopProduct>emptyList()),
-                new int[] {0, space}, new String[] {"08-empty", null});
+                new int[] {0, space, 0, escape}, new String[] {"08-empty", null, null, null});
         run(frame, ShopTestFixtures.controller(new PlayerAssets(), saveFile),
                 new int[] {0, space, 0, escape}, new String[] {null, "09-insufficient", null, null});
 
         List<ShopProduct> many = new ArrayList<ShopProduct>();
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 10; i++) {
             many.add(new ShopProduct("TEST_" + i, "Sample product with a very long readable name " + i,
-                    Category.UPGRADE, Integer.MAX_VALUE));
+                    Category.UPGRADE, 100, "A longer product description that wraps across lines in the "
+                            + "selected product panel while the price and purchase controls stay visible."));
         }
+        int[] scrollKeys = new int[16];
+        String[] scrollCaptures = new String[scrollKeys.length];
+        scrollCaptures[0] = "10-long-labels";
+        for (int step = 1; step < scrollKeys.length - 1; step += 2) scrollKeys[step] = down;
+        scrollCaptures[13] = "11-scroll";
+        scrollKeys[15] = escape;
         run(frame, ShopTestFixtures.controller(assets, saveFile, many),
-                new int[] {0, right, 0, right, 0, right, 0, right, 0, escape},
-                new String[] {"10-long-labels", null, null, null, null, "11-scroll", null, null, null, null});
+                scrollKeys, scrollCaptures);
 
         run(frame, ShopTestFixtures.controller(ShopTestFixtures.fundedAssets(), saveFile,
                         ShopTestFixtures.previewProducts()),
-                new int[] {0, right, 0, down, 0, right, 0, KeyEvent.VK_UP, 0, escape},
-                new String[] {"12-two-shelves", "13-upgrade-card", null, null, null,
-                    "14-ship-card", null, "15-remembered-card", null, null});
+                new int[] {0, down, 0, right, 0, down, 0, KeyEvent.VK_LEFT, 0, escape},
+                new String[] {"12-catalog-tabs", "13-upgrade-details", null, null, null,
+                    "14-unlock-details", null, "15-remembered-product", null, null});
 
-        run(frame, shop, new int[] {0, KeyEvent.VK_UP, 0, space},
-                new String[] {null, "16-back-option", null, null});
+        run(frame, shop, new int[] {0, KeyEvent.VK_LEFT, 0, space, 0, escape},
+                new String[] {null, "16-sample-item", null, null, null, null});
+        check(assets.getBalance() == 150 && !assets.isUnlocked(SAMPLE_ITEM)
+                && assets.snapshot().getItemQuantities().get(SAMPLE_ITEM) == 2, "Sample item stays preview-only");
         System.out.println("SMOKE PASSED: purchases, held input, rejection, save retry,"
-                + " reentry, reload, empty catalog, card navigation, Back and Escape.");
+                + " reentry, reload, empty catalog, tab navigation, scrolling and Escape.");
     }
 
     private static void run(Frame frame, ShopController controller, final int[] keys, final String[] captures) {
@@ -147,23 +161,41 @@ public final class ShopPreview {
                 releaseKeys();
                 if (keys[step] != 0) setKey(keys[step], true);
                 super.update();
-                if (captures[step] != null) capture(captures[step]);
+                if (captures[step] != null) capture(frame, captures[step]);
                 step++;
             }
         });
         check(result == Destination.TITLE, "Frame.setScreen destination");
     }
 
-    private static void capture(String name) {
+    private static void capture(Frame frame, String name) {
         try {
             Field buffer = DrawManager.class.getDeclaredField("backBuffer");
             buffer.setAccessible(true);
-            ImageIO.write((BufferedImage) buffer.get(null), "png", output.resolve(name + ".png").toFile());
+            BufferedImage image = (BufferedImage) buffer.get(null);
+            int width = Math.min(image.getWidth(), frame.getContentPane().getWidth());
+            int height = Math.min(image.getHeight(), frame.getContentPane().getHeight());
+            checkBackHintFits(image, width, height);
+            ImageIO.write(image.getSubimage(0, 0, width, height), "png", output.resolve(name + ".png").toFile());
         } catch (ReflectiveOperationException exception) {
             throw new AssertionError(exception);
         } catch (IOException exception) {
             throw new AssertionError(exception);
         }
+    }
+
+    private static void checkBackHintFits(BufferedImage image, int visibleWidth, int visibleHeight) {
+        boolean found = false;
+        int textColor = GameColors.TEXT.getRGB();
+        for (int y = visibleHeight - 24; y < image.getHeight(); y++) {
+            for (int x = visibleWidth * 2 / 3; x < image.getWidth(); x++) {
+                if (image.getRGB(x, y) == textColor) {
+                    check(x < visibleWidth && y < visibleHeight, "Esc Back is clipped by the window");
+                    found = true;
+                }
+            }
+        }
+        check(found, "Esc Back is visible in the footer");
     }
 
     private static void releaseKeys() {

@@ -12,11 +12,16 @@ import java.awt.event.KeyEvent;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import shop.ShopController;
+import shop.ShopProduct;
+import shop.ShopProduct.Category;
 import shop.ShopTestFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -74,6 +79,14 @@ class ShopScreenTest {
         return field.get(screen);
     }
 
+    private Object selectedRow(Category category) throws Exception {
+        return ((Map<?, ?>) state("selectedRows")).get(category);
+    }
+
+    private List<?> products(Category category) throws Exception {
+        return (List<?>) ((Map<?, ?>) state("productsByCategory")).get(category);
+    }
+
     @Test
     void heldConfirmOnEntryAndDuringDelayNeverBecomesAPurchase() {
         key(KeyEvent.VK_SPACE, true);
@@ -116,7 +129,7 @@ class ShopScreenTest {
 
     @Test
     void permanentOwnershipDisablesAnotherPurchaseAndSnapshotRefreshes() throws Exception {
-        tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_RIGHT);
         tap(KeyEvent.VK_SPACE);
         assertTrue(assets.isUnlocked(ShopTestFixtures.UNLOCK));
         assertEquals(500, assets.getBalance());
@@ -139,7 +152,7 @@ class ShopScreenTest {
     }
 
     @Test
-    void retryButtonAndShortcutSaveOnlyAndSurviveReentry() throws Exception {
+    void retryShortcutSavesWithoutAnotherPurchaseAndSurvivesReentry() throws Exception {
         Path save = saveFile.getPath();
         Path blocker = temp.resolve("blocker");
         Files.write(blocker, new byte[] { 1 });
@@ -155,15 +168,12 @@ class ShopScreenTest {
         tap(KeyEvent.VK_R);
         assertEquals(900, assets.getBalance());
         saveFile.setPath(save);
-        tap(KeyEvent.VK_DOWN);
-        tap(KeyEvent.VK_DOWN); // Footer after the two shelves.
-        tap(KeyEvent.VK_RIGHT); // Retry save, next to Back.
-        tap(KeyEvent.VK_SPACE);
+        tap(KeyEvent.VK_R);
         assertEquals(ShopController.SaveStatus.SAVED, controller.getSaveStatus());
         assertEquals(900, saveFile.load().getBalance());
         assertTrue(assets.isUnlocked(ShopTestFixtures.UPGRADE));
-        assertEquals(2, state("selectedSection"));
-        assertEquals(0, state("selectedAction")); // Back after retry; never a product.
+        assertEquals(Category.UPGRADE, state("category"));
+        assertEquals(0, selectedRow(Category.UPGRADE));
     }
 
     @Test
@@ -175,6 +185,8 @@ class ShopScreenTest {
         screen.isRunning = true;
         tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_SPACE);
+        assertTrue(screen.isRunning);
+        tap(KeyEvent.VK_ESCAPE);
         assertFalse(screen.isRunning);
         assertEquals(Destination.TITLE, screen.nextDestination);
         assertEquals(1000, assets.getBalance());
@@ -182,7 +194,7 @@ class ShopScreenTest {
     }
 
     @Test
-    void backOptionAndEscapeReturnMenuWithoutResettingAssets() {
+    void escapeReturnsToMenuWithoutResettingAssets() {
         tap(KeyEvent.VK_SPACE);
         screen = new ShopScreen(448, 520, 60, controller) {
             @Override protected void draw() { }
@@ -195,15 +207,15 @@ class ShopScreenTest {
         releaseAll();
         screen.initialize();
         screen.isRunning = true;
-        tap(KeyEvent.VK_UP); // Wrap from first product to Back.
         tap(KeyEvent.VK_SPACE);
+        tap(KeyEvent.VK_ESCAPE);
         assertFalse(screen.isRunning);
         assertEquals(Destination.TITLE, screen.nextDestination);
     }
 
     @Test
     void simultaneousNavigationAndConfirmationDoesNotAccidentallyBuy() {
-        key(KeyEvent.VK_DOWN, true);
+        key(KeyEvent.VK_RIGHT, true);
         key(KeyEvent.VK_SPACE, true);
         screen.processInput(true);
         screen.processInput(true);
@@ -229,48 +241,48 @@ class ShopScreenTest {
     }
 
     @Test
-    void horizontalBrowsingBuysTheSelectedCardAndEachShelfRemembersItsPosition() throws Exception {
+    void verticalBrowsingBuysTheSelectedProductAndEachTabRemembersItsPosition() throws Exception {
         controller = ShopTestFixtures.controller(assets, saveFile, ShopTestFixtures.previewProducts());
         screen = new ShopScreen(448, 520, 60, controller);
         screen.initialize();
-        tap(KeyEvent.VK_RIGHT);
-        tap(KeyEvent.VK_D);
+        tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_S);
         tap(KeyEvent.VK_SPACE);
         assertEquals(1, PermanentUpgrade.RELOADER.getLevel(assets.snapshot()));
         assertEquals(900, assets.getBalance());
-        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_RIGHT);
+        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_SPACE);
         assertTrue(assets.isUnlocked("TEST_SHIP_B"));
         assertEquals(250, assets.getBalance());
-        tap(KeyEvent.VK_UP);
-        assertEquals(0, state("selectedSection"));
-        assertEquals(2, state("upgradeIndex"));
+        tap(KeyEvent.VK_LEFT);
+        assertEquals(Category.UPGRADE, state("category"));
+        assertEquals(2, selectedRow(Category.UPGRADE));
         tap(KeyEvent.VK_SPACE);
         assertEquals(2, PermanentUpgrade.RELOADER.getLevel(assets.snapshot()));
         assertEquals(0, assets.getBalance());
         tap(KeyEvent.VK_SPACE);
         assertEquals(PurchaseResult.INSUFFICIENT_FUNDS, state("lastResult"));
-        tap(KeyEvent.VK_DOWN);
-        assertEquals(1, state("unlockIndex"));
+        tap(KeyEvent.VK_RIGHT);
+        assertEquals(1, selectedRow(Category.UNLOCKABLE));
     }
 
     @Test
-    void previewKeepsUpgradesAboveExistingUnlockCardsAfterReload() throws Exception {
+    void previewOpensOnUpgradesAndReloadsBothCatalogCategories() throws Exception {
         controller = ShopTestFixtures.controller(assets, saveFile, ShopTestFixtures.previewProducts());
         screen = new ShopScreen(448, 520, 60, controller);
         screen.initialize();
-        assertEquals(0, state("selectedSection"));
-        assertEquals(3, ((java.util.List<?>) state("upgrades")).size());
-        java.util.List<?> lower = (java.util.List<?>) state("unlocks");
-        assertEquals(3, lower.size());
-        assertEquals(ShopTestFixtures.UNLOCK, ((shop.ShopProduct) lower.get(0)).getId());
-        assertEquals("TEST_SHIP_B", ((shop.ShopProduct) lower.get(1)).getId());
-        assertEquals("TEST_SHIP_C", ((shop.ShopProduct) lower.get(2)).getId());
+        assertEquals(Category.UPGRADE, state("category"));
+        assertEquals(3, products(Category.UPGRADE).size());
+        List<?> unlocks = products(Category.UNLOCKABLE);
+        assertEquals(3, unlocks.size());
+        assertEquals(ShopTestFixtures.UNLOCK, ((ShopProduct) unlocks.get(0)).getId());
+        assertEquals("TEST_SHIP_B", ((ShopProduct) unlocks.get(1)).getId());
+        assertEquals("TEST_SHIP_C", ((ShopProduct) unlocks.get(2)).getId());
 
         tap(KeyEvent.VK_SPACE);
-        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_RIGHT);
+        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_SPACE);
         PlayerAssets restored = new PlayerAssets();
         assertTrue(restored.restore(saveFile.load()));
@@ -282,42 +294,46 @@ class ShopScreenTest {
         assertEquals(1, PermanentUpgrade.HULL.getLevel(restored.snapshot()));
         assertTrue(restored.isUnlocked("TEST_SHIP_B"));
         assertFalse(restored.isUnlocked("TEST_SHIP_C"));
-        assertEquals(3, ((java.util.List<?>) state("upgrades")).size());
-        assertEquals(3, ((java.util.List<?>) state("unlocks")).size());
-        assertEquals("upgrade.hull.2", ((shop.ShopProduct)
-                ((java.util.List<?>) state("upgrades")).get(0)).getId());
+        assertEquals(3, products(Category.UPGRADE).size());
+        assertEquals(3, products(Category.UNLOCKABLE).size());
+        assertEquals("upgrade.hull.2", ((ShopProduct) products(Category.UPGRADE).get(0)).getId());
     }
 
     @Test
-    void horizontalWrapDoesNotMoveToAnotherShelfAndHeldKeysDoNotRepeat() throws Exception {
-        controller = ShopTestFixtures.controller(assets, saveFile, ShopTestFixtures.previewProducts());
+    void longCatalogScrollsToTheSelectedProductAndHeldKeysDoNotRepeat() throws Exception {
+        List<ShopProduct> catalog = new ArrayList<>(ShopTestFixtures.products());
+        for (int i = 1; i < 10; i++) {
+            catalog.add(new ShopProduct("test.upgrade." + i, "Upgrade " + i, Category.UPGRADE, 100));
+        }
+        controller = ShopTestFixtures.controller(assets, saveFile, catalog);
         screen = new ShopScreen(448, 520, 60, controller);
         screen.initialize();
-        tap(KeyEvent.VK_LEFT);
-        assertEquals(2, state("upgradeIndex"));
-        assertEquals(0, state("selectedSection"));
-        key(KeyEvent.VK_RIGHT, true);
+        for (int i = 0; i < 6; i++) tap(KeyEvent.VK_DOWN);
+        assertEquals(6, selectedRow(Category.UPGRADE));
+        assertEquals(1, state("firstVisible"));
+        key(KeyEvent.VK_DOWN, true);
         for (int i = 0; i < 180; i++) screen.processInput(true);
-        assertEquals(0, state("upgradeIndex"));
+        assertEquals(7, selectedRow(Category.UPGRADE));
+        assertEquals(2, state("firstVisible"));
         assertEquals(1000, assets.getBalance());
+        tap(KeyEvent.VK_ENTER);
+        assertTrue(assets.isUnlocked("test.upgrade.7"));
     }
 
     @Test
-    void missingShelfIsSkippedAndHorizontalNavigationNeverPurchasesAnEmptySlot() throws Exception {
+    void missingCategoriesAreSkipped() throws Exception {
         controller = ShopTestFixtures.controller(assets, saveFile,
                 java.util.Collections.singletonList(ShopTestFixtures.products().get(1)));
         screen = new ShopScreen(448, 520, 60, controller);
         screen.initialize();
-        assertEquals(1, state("selectedSection"));
+        assertEquals(Category.UNLOCKABLE, state("category"));
+        assertEquals(List.of(Category.UNLOCKABLE), state("categories"));
         tap(KeyEvent.VK_RIGHT);
+        tap(KeyEvent.VK_DOWN);
         tap(KeyEvent.VK_SPACE);
         assertTrue(assets.isUnlocked(ShopTestFixtures.UNLOCK));
-        tap(KeyEvent.VK_DOWN);
-        assertEquals(2, state("selectedSection"));
-        tap(KeyEvent.VK_DOWN);
-        assertEquals(1, state("selectedSection"));
-        tap(KeyEvent.VK_UP);
-        assertEquals(2, state("selectedSection"));
+        assertEquals(Category.UNLOCKABLE, state("category"));
+        assertEquals(0, selectedRow(Category.UNLOCKABLE));
     }
 
     @Test
@@ -332,17 +348,32 @@ class ShopScreenTest {
     }
 
     @Test
-    void lowerSectionAcceptsGenericPermanentContentWithoutShipSpecificRules() throws Exception {
+    void unlocksTabAcceptsGenericPermanentContentWithoutShipSpecificRules() throws Exception {
         shop.ShopProduct bgm = new shop.ShopProduct("TEST_BGM", "BGM sample",
                 shop.ShopProduct.Category.UNLOCKABLE, 250, "Sample permanent unlock.");
         controller = ShopTestFixtures.controller(assets, saveFile, java.util.Arrays.asList(
                 ShopTestFixtures.products().get(0), bgm));
         screen = new ShopScreen(448, 520, 60, controller);
         screen.initialize();
-        tap(KeyEvent.VK_DOWN);
+        tap(KeyEvent.VK_RIGHT);
         tap(KeyEvent.VK_SPACE);
         assertTrue(assets.isUnlocked("TEST_BGM"));
         assertEquals(750, assets.getBalance());
-        assertEquals(1, state("selectedSection"));
+        assertEquals(Category.UNLOCKABLE, state("category"));
+    }
+
+    @Test
+    void previewConsumableCannotBePurchasedAsAPermanentUnlock() throws Exception {
+        ShopProduct item = new ShopProduct("test.item", "Sample item", Category.CONSUMABLE, 50);
+        controller = ShopTestFixtures.controller(assets, saveFile, List.of(item));
+        screen = new ShopScreen(448, 520, 60, controller);
+        screen.initialize();
+
+        assertEquals(Category.CONSUMABLE, state("category"));
+        tap(KeyEvent.VK_ENTER);
+        assertEquals(PurchaseResult.PRODUCT_UNAVAILABLE, state("lastResult"));
+        assertEquals(1000, assets.getBalance());
+        assertFalse(assets.isUnlocked(item.getId()));
+        assertFalse(Files.exists(saveFile.getPath()));
     }
 }

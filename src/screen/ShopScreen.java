@@ -4,7 +4,10 @@ import audio.AudioManager;
 import currency.PlayerAssetsState;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import shop.PermanentUpgrade;
 import shop.PurchaseResult;
 import shop.ShopController;
 import shop.ShopController.SaveStatus;
@@ -13,17 +16,19 @@ import shop.ShopProduct.Category;
 
 /** Displays products using the shared session controller. */
 public class ShopScreen extends Screen {
+    public record View(List<Category> categories, Category category, List<ShopProduct> products,
+            int selectedIndex, int firstVisible, PlayerAssetsState assets, String feedback,
+            boolean purchaseSucceeded, SaveStatus saveStatus) {
+        public static final int VISIBLE_ROWS = 6;
+    }
 
     private final ShopController controller;
-    private final List<ShopProduct> upgrades = new ArrayList<ShopProduct>();
-    private final List<ShopProduct> unlocks = new ArrayList<ShopProduct>();
+    private final Map<Category, List<ShopProduct>> productsByCategory = new EnumMap<>(Category.class);
+    private final Map<Category, Integer> selectedRows = new EnumMap<>(Category.class);
     private PlayerAssetsState assets;
-    /** 0: stat upgrades, 1: permanent unlocks, 2: footer actions. */
-    private int selectedSection;
-    private int upgradeIndex;
-    private int unlockIndex;
-    /** 0: Back, 1: Retry save (only while a save is pending). */
-    private int selectedAction;
+    private List<Category> categories = List.of();
+    private Category category;
+    private int firstVisible;
     private PurchaseResult lastResult;
     private boolean lastProductAvailableByDefault;
     private boolean upHeld;
@@ -37,19 +42,59 @@ public class ShopScreen extends Screen {
     public ShopScreen(int width, int height, int fps, ShopController controller) {
         super(validateArguments(width, height, fps, controller), height, fps);
         this.controller = controller;
-        refreshProducts();
         this.nextDestination = Destination.TITLE;
     }
 
     private void refreshProducts() {
-        upgrades.clear();
-        unlocks.clear();
+        List<ShopProduct> previousProducts = currentProducts();
+        ShopProduct previousSelection = previousProducts.isEmpty() ? null : previousProducts.get(selectedIndex());
+        productsByCategory.clear();
         for (ShopProduct product : controller.getProducts()) {
-            if (product.getCategory() == Category.UPGRADE) upgrades.add(product);
-            else unlocks.add(product);
+            productsByCategory.computeIfAbsent(product.getCategory(), ignored -> new ArrayList<>()).add(product);
         }
-        upgradeIndex = Math.max(0, Math.min(upgradeIndex, upgrades.size() - 1));
-        unlockIndex = Math.max(0, Math.min(unlockIndex, unlocks.size() - 1));
+        categories = List.copyOf(productsByCategory.keySet());
+        if (categories.isEmpty()) {
+            category = null;
+            firstVisible = 0;
+            return;
+        }
+        if (category == null || !categories.contains(category)) category = categories.get(0);
+        for (Category tab : categories) {
+            int index = selectedRows.getOrDefault(tab, 0);
+            selectedRows.put(tab, Math.min(index, productsByCategory.get(tab).size() - 1));
+        }
+        if (previousSelection != null && previousSelection.getCategory() == category) {
+            List<ShopProduct> products = currentProducts();
+            PermanentUpgrade upgrade = PermanentUpgrade.forProduct(previousSelection.getId());
+            for (int index = 0; index < products.size(); index++) {
+                String id = products.get(index).getId();
+                if (id.equals(previousSelection.getId())
+                        || (upgrade != null && upgrade == PermanentUpgrade.forProduct(id))) {
+                    selectedRows.put(category, index);
+                    break;
+                }
+            }
+        }
+        revealSelection();
+    }
+
+    private List<ShopProduct> currentProducts() {
+        return productsByCategory.getOrDefault(category, List.of());
+    }
+
+    private int selectedIndex() {
+        return selectedRows.getOrDefault(category, 0);
+    }
+
+    private void revealSelection() {
+        int selected = selectedIndex();
+        int lastStart = Math.max(0, currentProducts().size() - View.VISIBLE_ROWS);
+        firstVisible = Math.min(firstVisible, lastStart);
+        if (selected < firstVisible) {
+            firstVisible = selected;
+        } else if (selected >= firstVisible + View.VISIBLE_ROWS) {
+            firstVisible = selected - View.VISIBLE_ROWS + 1;
+        }
     }
 
     private static int validateArguments(int width, int height, int fps, ShopController controller) {
@@ -61,12 +106,11 @@ public class ShopScreen extends Screen {
 
     @Override
     public void initialize() {
+        category = null;
+        selectedRows.clear();
+        firstVisible = 0;
         refreshProducts();
         assets = controller.snapshot();
-        selectedSection = !upgrades.isEmpty() ? 0 : !unlocks.isEmpty() ? 1 : 2;
-        upgradeIndex = 0;
-        unlockIndex = 0;
-        selectedAction = 0;
         lastResult = null;
         lastProductAvailableByDefault = false;
         inputDelay.reset();
@@ -111,46 +155,44 @@ public class ShopScreen extends Screen {
             return;
         }
 
-        if (controller.getSaveStatus() != SaveStatus.FAILED) selectedAction = 0;
         if (leave) {
             leaveShop();
         } else if (moveUp || moveDown) {
-            moveSection(moveUp ? -1 : 1);
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
+            moveProduct(moveUp ? -1 : 1);
         } else if (moveLeft || moveRight) {
-            moveWithinSection(moveLeft ? -1 : 1);
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
+            moveCategory(moveLeft ? -1 : 1);
         } else if (retryPressed && controller.getSaveStatus() == SaveStatus.FAILED) {
             retrySave();
-        } else if (select) {
-            if (selectedSection == 2) {
-                if (selectedAction == 1) retrySave();
-                else leaveShop();
-            } else {
-                buySelectedProduct();
-            }
+        } else if (select && category != null) {
+            buySelectedProduct();
         }
     }
 
-    private void moveSection(int direction) {
-        do {
-            selectedSection = (selectedSection + direction + 3) % 3;
-        } while ((selectedSection == 0 && upgrades.isEmpty())
-                || (selectedSection == 1 && unlocks.isEmpty()));
+    private void moveProduct(int direction) {
+        int count = currentProducts().size();
+        if (count < 2) return;
+        int next = Math.floorMod(selectedIndex() + direction, count);
+        selectedRows.put(category, next);
+        selectionChanged();
     }
 
-    private void moveWithinSection(int direction) {
-        if (selectedSection == 0) {
-            upgradeIndex = (upgradeIndex + direction + upgrades.size()) % upgrades.size();
-        } else if (selectedSection == 1) {
-            unlockIndex = (unlockIndex + direction + unlocks.size()) % unlocks.size();
-        } else if (controller.getSaveStatus() == SaveStatus.FAILED) {
-            selectedAction = 1 - selectedAction;
-        }
+    private void moveCategory(int direction) {
+        if (categories.size() < 2) return;
+        int next = Math.floorMod(categories.indexOf(category) + direction, categories.size());
+        category = categories.get(next);
+        firstVisible = 0;
+        selectionChanged();
+    }
+
+    private void selectionChanged() {
+        revealSelection();
+        lastResult = null;
+        lastProductAvailableByDefault = false;
+        AudioManager.playSFX("audio/sfx/menu_move.wav");
     }
 
     private void buySelectedProduct() {
-        ShopProduct product = selectedSection == 0 ? upgrades.get(upgradeIndex) : unlocks.get(unlockIndex);
+        ShopProduct product = currentProducts().get(selectedIndex());
         lastProductAvailableByDefault = product.isAvailableByDefault();
         lastResult = controller.purchase(product.getId());
         assets = controller.snapshot();
@@ -166,7 +208,6 @@ public class ShopScreen extends Screen {
     private void retrySave() {
         controller.retrySave();
         assets = controller.snapshot();
-        if (controller.getSaveStatus() != SaveStatus.FAILED) selectedAction = 0;
         AudioManager.playSFX("audio/sfx/menu_select.wav");
     }
 
@@ -178,11 +219,10 @@ public class ShopScreen extends Screen {
 
     protected void draw() {
         drawManager.initDrawing(this);
-        drawManager.drawShop(this, upgrades, unlocks, assets, selectedSection,
-                upgradeIndex, unlockIndex, selectedAction,
+        drawManager.drawShop(this, new View(categories, category, currentProducts(), selectedIndex(), firstVisible, assets,
                 lastProductAvailableByDefault ? "Available in Hangar. No purchase needed." : resultMessage(lastResult),
                 lastProductAvailableByDefault || lastResult == PurchaseResult.SUCCESS,
-                controller.getSaveStatus());
+                controller.getSaveStatus()));
         drawManager.completeDrawing(this);
     }
 
@@ -195,7 +235,8 @@ public class ShopScreen extends Screen {
         case UNLOCK_FAILED: return "Already owned. No credits spent.";
         case INVALID_PRODUCT_ID: return "Invalid product. Nothing purchased.";
         case UNKNOWN_PRODUCT: return "Unknown product or wrong category.";
-        case PREREQUISITE_NOT_MET: return "This product is unavailable.";
+        case PREREQUISITE_NOT_MET: return "Buy the prerequisite first.";
+        case PRODUCT_UNAVAILABLE: return "This product is unavailable.";
         default: return "Purchase could not be completed.";
         }
     }
