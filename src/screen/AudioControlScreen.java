@@ -4,17 +4,12 @@ import java.awt.event.KeyEvent;
 
 import audio.AudioControls;
 import audio.AudioManager;
-import engine.Cooldown;
-import engine.Core;
 
 /**
  * Implements the audio settings screen.
  * Lets the player change the BGM volume, the SFX volume, and the mute state.
  */
 public class AudioControlScreen extends Screen {
-
-    /** Milliseconds between changes in user selection. */
-    private static final int SELECTION_TIME = 200;
 
     /** Menu option for the background music volume. */
     private static final int BGM_VOLUME_OPTION = 0;
@@ -37,17 +32,7 @@ public class AudioControlScreen extends Screen {
     /** Highest volume. */
     private static final int MAX_VOLUME = 100;
 
-    /** Time between changes in user selection. */
-    private Cooldown selectionCooldown;
-
-    /** Currently selected menu option. */
-    private int selectedOption;
-
-    /** Option under the mouse on the last frame, -1 if none. */
-    private int lastHoveredOption = -1;
-
-    /** Starts true so a click held from the previous screen is ignored. */
-    private boolean wasMousePressed = true;
+    private final MenuSelection menuSelection;
 
     /**
      * Constructor, establishes the properties of the screen.
@@ -64,11 +49,8 @@ public class AudioControlScreen extends Screen {
 
         // Returns to the main menu when closed.
         this.nextDestination = Destination.SETTINGS;
-        this.selectionCooldown = Core.getCooldown(SELECTION_TIME);
-        this.selectionCooldown.reset();
-
         // Defaults to the BGM volume.
-        this.selectedOption = BGM_VOLUME_OPTION;
+        this.menuSelection = new MenuSelection(OPTION_COUNT, BGM_VOLUME_OPTION);
     }
 
     /**
@@ -77,69 +59,24 @@ public class AudioControlScreen extends Screen {
     protected final void update() {
         super.update();
 
+        int hoveredOption = drawManager.getAudioSettingsOptionAt(this,
+                OPTION_COUNT, inputManager.getMouseX(), inputManager.getMouseY());
+        MenuSelection.Result result = this.menuSelection.processInput(
+                inputManager, inputDelay, hoveredOption, true);
+
+        if (result == MenuSelection.Result.MOVED) {
+            AudioManager.playSFX(MenuSelection.MENU_MOVE_SOUND);
+        } else if (result == MenuSelection.Result.CONFIRMED) {
+            if (this.menuSelection.getSelectedIndex() == MUTE_OPTION)
+                AudioControls.toggleMute();
+        } else if (result == MenuSelection.Result.BACK) {
+            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
+            this.isRunning = false;
+        } else if (this.menuSelection.canAcceptExtraInput(this.inputDelay)) {
+            handleExtraInput();
+        }
+
         draw();
-        handleMouse();
-        // Accept input only after the screen has been open for a moment and
-        // the last input's cooldown has finished.
-        if (this.selectionCooldown.checkFinished() && this.inputDelay.checkFinished()) {
-            // Up and down move the selection between the options.
-            if (inputManager.isKeyDown(KeyEvent.VK_UP)
-                    || inputManager.isKeyDown(KeyEvent.VK_W)) {
-                previousOption();
-                this.selectionCooldown.reset();
-                AudioManager.playSFX("audio/sfx/menu_move.wav");
-            }
-            if (inputManager.isKeyDown(KeyEvent.VK_DOWN)
-                    || inputManager.isKeyDown(KeyEvent.VK_S)) {
-                nextOption();
-                this.selectionCooldown.reset();
-                AudioManager.playSFX("audio/sfx/menu_move.wav");
-            }
-            if (inputManager.isKeyDown(KeyEvent.VK_SPACE)
-            && this.selectedOption == MUTE_OPTION) {
-                AudioControls.toggleMute();
-            this.selectionCooldown.reset();
-            }
-            // Left and right change the volume of the selected option only.
-            if (this.selectedOption == BGM_VOLUME_OPTION) {
-                if (inputManager.isKeyDown(KeyEvent.VK_LEFT)
-                        || inputManager.isKeyDown(KeyEvent.VK_A)) {
-                    changeBGMVolume(-VOLUME_STEP);
-                    this.selectionCooldown.reset();
-                    AudioManager.playSFX("audio/sfx/menu_move.wav");
-                }
-                if (inputManager.isKeyDown(KeyEvent.VK_RIGHT)
-                        || inputManager.isKeyDown(KeyEvent.VK_D)) {
-                    changeBGMVolume(VOLUME_STEP);
-                    this.selectionCooldown.reset();
-                    AudioManager.playSFX("audio/sfx/menu_move.wav");
-                }
-            }
-            if (this.selectedOption == SFX_VOLUME_OPTION) {
-                if (inputManager.isKeyDown(KeyEvent.VK_LEFT)
-                        || inputManager.isKeyDown(KeyEvent.VK_A)) {
-                    changeSFXVolume(-VOLUME_STEP);
-                    this.selectionCooldown.reset();
-                    AudioManager.playSFX("audio/sfx/menu_move.wav");
-                }
-                if (inputManager.isKeyDown(KeyEvent.VK_RIGHT)
-                        || inputManager.isKeyDown(KeyEvent.VK_D)) {
-                    changeSFXVolume(VOLUME_STEP);
-                    this.selectionCooldown.reset();
-                    AudioManager.playSFX("audio/sfx/menu_move.wav");
-                }
-            }
-            // M toggles the mute state, whichever option is selected.
-            if (inputManager.isKeyDown(KeyEvent.VK_M)) {
-                AudioControls.toggleMute();
-                this.selectionCooldown.reset();
-            }
-            // Esc closes the screen.
-            if (inputManager.isKeyDown(KeyEvent.VK_ESCAPE)){
-                AudioManager.playSFX("audio/sfx/menu_back.wav");
-                this.isRunning = false;
-        }
-        }
     }
 
     /**
@@ -153,49 +90,43 @@ public class AudioControlScreen extends Screen {
         return false;
     }
 
-    /**
-     * Selects the option under the mouse. Clicking the mute option toggles
-     * the mute state.
-     */
-    private void handleMouse() {
-        int hoveredOption = drawManager.getAudioSettingsOptionAt(this,
-                OPTION_COUNT, inputManager.getMouseX(), inputManager.getMouseY());
+    private void handleExtraInput() {
+        int selectedOption = this.menuSelection.getSelectedIndex();
+        boolean changed = false;
 
-        // Select an option when the mouse moves onto it.
-        if (hoveredOption != this.lastHoveredOption) {
-            this.lastHoveredOption = hoveredOption;
-            if (hoveredOption != -1 && hoveredOption != this.selectedOption) {
-                this.selectedOption = hoveredOption;
-                AudioManager.playSFX("audio/sfx/menu_move.wav");
+        // Left and right change the volume of the selected option only.
+        if (selectedOption == BGM_VOLUME_OPTION) {
+            if (inputManager.isKeyDown(KeyEvent.VK_LEFT)
+                    || inputManager.isKeyDown(KeyEvent.VK_A)) {
+                changeBGMVolume(-VOLUME_STEP);
+                changed = true;
+            } else if (inputManager.isKeyDown(KeyEvent.VK_RIGHT)
+                    || inputManager.isKeyDown(KeyEvent.VK_D)) {
+                changeBGMVolume(VOLUME_STEP);
+                changed = true;
+            }
+        } else if (selectedOption == SFX_VOLUME_OPTION) {
+            if (inputManager.isKeyDown(KeyEvent.VK_LEFT)
+                    || inputManager.isKeyDown(KeyEvent.VK_A)) {
+                changeSFXVolume(-VOLUME_STEP);
+                changed = true;
+            } else if (inputManager.isKeyDown(KeyEvent.VK_RIGHT)
+                    || inputManager.isKeyDown(KeyEvent.VK_D)) {
+                changeSFXVolume(VOLUME_STEP);
+                changed = true;
             }
         }
 
-        boolean mousePressed = inputManager.isMousePressed();
-        boolean newMouseClick = mousePressed && !this.wasMousePressed;
-        this.wasMousePressed = mousePressed;
-
-        if (newMouseClick && hoveredOption == MUTE_OPTION
-                && this.inputDelay.checkFinished()) {
-            this.selectedOption = MUTE_OPTION;
+        // M toggles the mute state, whichever option is selected.
+        if (inputManager.isKeyDown(KeyEvent.VK_M)) {
             AudioControls.toggleMute();
-            this.selectionCooldown.reset();
+            changed = true;
         }
-    }
 
-    /**
-     * Shifts the focus to the next menu option.
-     * Wraps around to the first option after the last one.
-     */
-    private void nextOption() {
-        this.selectedOption = (this.selectedOption + 1) % OPTION_COUNT;
-    }
-
-    /**
-     * Shifts the focus to the previous menu option.
-     * Wraps around to the last option before the first one.
-     */
-    private void previousOption() {
-        this.selectedOption = (this.selectedOption - 1 + OPTION_COUNT) % OPTION_COUNT;
+        if (changed) {
+            this.menuSelection.resetCooldown();
+            AudioManager.playSFX(MenuSelection.MENU_MOVE_SOUND);
+        }
     }
 
     /**
@@ -235,7 +166,7 @@ public class AudioControlScreen extends Screen {
     private void draw() {
         drawManager.initDrawing(this);
 
-        drawManager.drawAudioSettings(this, this.selectedOption,
+        drawManager.drawAudioSettings(this, this.menuSelection.getSelectedIndex(),
                 AudioManager.getBGMVolume(), AudioManager.getSFXVolume(),
                 AudioManager.isMuted());
 

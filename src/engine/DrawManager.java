@@ -1059,6 +1059,29 @@ public final class DrawManager {
                 mouseX, mouseY);
     }
 
+    /** Returns the game mode option under the mouse, or -1 when none is hovered. */
+    public int getGameModeMenuOptionAt(final Screen screen,
+            final int mouseX, final int mouseY) {
+        if (fontRegularMetrics == null)
+            return -1;
+
+        return getCenteredOptionAt(screen,
+                new String[] { "Campaign Mode", "Back" },
+                screen.getHeight() / 3 + 60, 40, mouseX, mouseY);
+    }
+
+    /** Returns the hangar menu option under the mouse, or -1 when none is hovered. */
+    public int getHangarMenuOptionAt(final Screen screen,
+            final int mouseX, final int mouseY) {
+        if (fontRegularMetrics == null)
+            return -1;
+
+        return getCenteredOptionAt(screen,
+                new String[] { "Choose ship", "Choose color", "Back" },
+                screen.getHeight() / 2, fontRegularMetrics.getHeight() * 3,
+                mouseX, mouseY);
+    }
+
     /**
      * Returns the audio settings option under the mouse. A volume option
      * covers its whole row, from its name down to its volume bar.
