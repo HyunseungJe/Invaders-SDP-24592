@@ -522,11 +522,17 @@ private static void testRecordsPageNavigationAndRender() {
 
 private static void testLatestMainMenuOrder() throws Exception {
     screen.TitleScreen menu = new screen.TitleScreen(432,490,60);
-    java.lang.reflect.Field selection = screen.TitleScreen.class.getDeclaredField("selectedMenuOption"); selection.setAccessible(true);
-    java.lang.reflect.Method next = screen.TitleScreen.class.getDeclaredMethod("nextMenuItem"); next.setAccessible(true);
-    java.lang.reflect.Method previous = screen.TitleScreen.class.getDeclaredMethod("previousMenuItem"); previous.setAccessible(true);
-    for (int expected : new int[]{1,2,3,4,5,6,0}) { next.invoke(menu); assertEquals(expected,selection.getInt(menu),"forward menu includes Shop, Hangar, Settings, and Records"); }
-    for (int expected : new int[]{6,5,4,3,2,1,0}) { previous.invoke(menu); assertEquals(expected,selection.getInt(menu),"reverse menu includes Shop, Hangar, Settings, and Records"); }
+    java.lang.reflect.Field selectionField = screen.TitleScreen.class.getDeclaredField("menuSelection");
+    selectionField.setAccessible(true);
+    Object selection = selectionField.get(menu);
+    java.lang.reflect.Method getSelectedIndex = selection.getClass().getDeclaredMethod("getSelectedIndex");
+    java.lang.reflect.Method moveDown = selection.getClass().getDeclaredMethod("moveDown");
+    java.lang.reflect.Method moveUp = selection.getClass().getDeclaredMethod("moveUp");
+    getSelectedIndex.setAccessible(true);
+    moveDown.setAccessible(true);
+    moveUp.setAccessible(true);
+    for (int expected : new int[]{1,2,3,4,5,6,0}) { moveDown.invoke(selection); assertEquals(expected,(Integer)getSelectedIndex.invoke(selection),"forward menu includes Shop, Hangar, Settings, and Records"); }
+    for (int expected : new int[]{6,5,4,3,2,1,0}) { moveUp.invoke(selection); assertEquals(expected,(Integer)getSelectedIndex.invoke(selection),"reverse menu includes Shop, Hangar, Settings, and Records"); }
 }
     private static void assertTrue(final boolean actual,
             final String message) {

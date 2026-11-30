@@ -1,93 +1,49 @@
 package screen;
 
-import java.awt.event.KeyEvent;
-
 import audio.AudioManager;
-import engine.Cooldown;
-import engine.Core;
 
 public class SettingsScreen extends Screen {
 
-    private static final int SELECTION_TIME = 200;
     private static final int AUDIO_OPTION = 0;
     private static final int CONTROLS_OPTION = 1;
     private static final int GAMEPLAY_OPTION = 2;
     private static final int BACK_OPTION = 3;
     private static final int OPTION_COUNT = 4;
 
-    private Cooldown selectionCooldown;
-    private int selectedOption;
-    /** Option under the mouse on the last frame, -1 if none. */
-    private int lastHoveredOption = -1;
-    /** Starts true so a click held from the previous screen is ignored. */
-    private boolean wasMousePressed = true;
+    private final MenuSelection menuSelection;
 
     public SettingsScreen(final int width, final int height, final int fps) {
         super(width, height, fps);
         this.nextDestination = Destination.TITLE; // Retour au menu principal
-        this.selectionCooldown = Core.getCooldown(SELECTION_TIME);
-        this.selectionCooldown.reset();
-        this.selectedOption = AUDIO_OPTION;
+        this.menuSelection = new MenuSelection(OPTION_COUNT, AUDIO_OPTION);
     }
 
     @Override
     protected void update() {
         super.update();
-        draw();
-
         int hoveredOption = drawManager.getSettingsMenuOptionAt(this,
                 inputManager.getMouseX(), inputManager.getMouseY());
+        MenuSelection.Result result = this.menuSelection.processInput(
+                inputManager, inputDelay, hoveredOption, true);
 
-        // Select an option when the mouse moves onto it.
-        if (hoveredOption != this.lastHoveredOption) {
-            this.lastHoveredOption = hoveredOption;
-            if (hoveredOption != -1 && hoveredOption != this.selectedOption) {
-                this.selectedOption = hoveredOption;
-                AudioManager.playSFX("audio/sfx/menu_move.wav");
-            }
-        }
-
-        boolean mousePressed = inputManager.isMousePressed();
-        boolean newMouseClick = mousePressed && !this.wasMousePressed;
-        this.wasMousePressed = mousePressed;
-
-        if (newMouseClick && hoveredOption != -1
-                && this.inputDelay.checkFinished()) {
-            this.selectedOption = hoveredOption;
+        if (result == MenuSelection.Result.MOVED) {
+            AudioManager.playSFX(MenuSelection.MENU_MOVE_SOUND);
+        } else if (result == MenuSelection.Result.CONFIRMED) {
             confirmSelectedOption();
-            return;
-        }
-
-        if (!this.selectionCooldown.checkFinished()
-                || !this.inputDelay.checkFinished()) {
-            return;
-        }
-
-        if (inputManager.isKeyDown(KeyEvent.VK_UP) || inputManager.isKeyDown(KeyEvent.VK_W)) {
-            this.selectedOption =
-                    (this.selectedOption - 1 + OPTION_COUNT) % OPTION_COUNT;
-            this.selectionCooldown.reset();
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
-        } else if (inputManager.isKeyDown(KeyEvent.VK_DOWN)
-                || inputManager.isKeyDown(KeyEvent.VK_S)) {
-            this.selectedOption =
-                    (this.selectedOption + 1) % OPTION_COUNT;
-            this.selectionCooldown.reset();
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
-        } else if (inputManager.isKeyDown(KeyEvent.VK_SPACE)) {
-            confirmSelectedOption();
-        } else if (inputManager.isKeyDown(KeyEvent.VK_ESCAPE)) {
-            AudioManager.playSFX("audio/sfx/menu_back.wav");
+        } else if (result == MenuSelection.Result.BACK) {
+            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
             this.nextDestination = Destination.TITLE;
             this.isRunning = false;
         }
+
+        draw();
     }
 
     /**
      * Opens the screen of the selected option.
      */
     private void confirmSelectedOption() {
-        switch (this.selectedOption) {
+        switch (this.menuSelection.getSelectedIndex()) {
         case AUDIO_OPTION:
             this.nextDestination = Destination.AUDIO_SETTINGS;
             break;
@@ -102,18 +58,18 @@ public class SettingsScreen extends Screen {
             this.nextDestination = Destination.TITLE;
             break;
         }
-        if(this.selectedOption == BACK_OPTION){
-            AudioManager.playSFX("audio/sfx/menu_back.wav");
+        if(this.menuSelection.getSelectedIndex() == BACK_OPTION){
+            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
         }
         else {
-            AudioManager.playSFX("audio/sfx/menu_select.wav");
+            AudioManager.playSFX(MenuSelection.MENU_SELECT_SOUND);
         }
         this.isRunning = false;
     }
 
     private void draw() {
         drawManager.initDrawing(this);
-        drawManager.drawSettingsMenu(this, this.selectedOption);
+        drawManager.drawSettingsMenu(this, this.menuSelection.getSelectedIndex());
         drawManager.completeDrawing(this);
     }
 }

@@ -175,9 +175,12 @@ class ShipSelectionUnlockTest {
     }
 
     private void finishSelectionCooldown() throws Exception {
-        Field field = ShipSelectionScreen.class.getDeclaredField("selectionCooldown");
+        Field selectionField = ShipSelectionScreen.class.getDeclaredField("menuSelection");
+        selectionField.setAccessible(true);
+        Object selection = selectionField.get(screen);
+        Field field = selection.getClass().getDeclaredField("selectionCooldown");
         field.setAccessible(true);
-        Object cooldown = field.get(screen);
+        Object cooldown = field.get(selection);
         Field time = cooldown.getClass().getDeclaredField("time");
         time.setAccessible(true);
         time.setLong(cooldown, 0);

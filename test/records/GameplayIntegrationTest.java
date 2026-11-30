@@ -50,7 +50,7 @@ public final class GameplayIntegrationTest {
     }
     private static void menusAndResults() throws Exception {
         TitleScreen title = new TitleScreen(448,520,60);
-        set(title,"inputDelay",Core.getCooldown(0)); set(title,"selectionCooldown",Core.getCooldown(0));
+        set(title,"inputDelay",Core.getCooldown(0));
         try { call(title,"update"); }
         finally { Arrays.fill(keys(),false); }
 

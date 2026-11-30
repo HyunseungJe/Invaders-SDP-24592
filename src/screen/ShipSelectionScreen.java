@@ -1,8 +1,5 @@
 package screen;
 
-import java.awt.event.KeyEvent;
-
-import engine.Cooldown;
 import engine.Core;
 import entity.ShipType;
 import audio.AudioManager;
@@ -12,18 +9,10 @@ import audio.AudioManager;
  */
 public class ShipSelectionScreen extends Screen {
 
-    private static final int SELECTION_TIME = 200;
-
-    private final Cooldown selectionCooldown;
     private final ShipType[] shipTypes = ShipType.values();
-    /** Currently selected index. */
-    private int selectedIndex = 0;
+    private final MenuSelection menuSelection;
     /** Whether the highlighted ship was confirmed rather than cancelled. */
     private boolean selectionConfirmed;
-    /** Tracks the previous left mouse button state. */
-    private boolean wasMousePressed = false;
-    /** Option hovered in the previous frame, used only to time the hover sound. */
-    private int lastHoveredIndex = -1;
 
     /**
      * Constructor, establishes the properties of the screen.
@@ -36,9 +25,7 @@ public class ShipSelectionScreen extends Screen {
         super(width, height, fps);
 
         this.nextDestination = Destination.HANGAR_MENU;
-        this.selectionCooldown = Core.getCooldown(SELECTION_TIME);
-        this.selectionCooldown.reset();
-        this.selectedIndex = 0;
+        this.menuSelection = new MenuSelection(this.shipTypes.length, 0);
     }
 
     @Override
@@ -51,68 +38,23 @@ public class ShipSelectionScreen extends Screen {
     protected void update() {
         super.update();
 
-        // Get the ship currently hovered by the mouse.
-        int mouseX = inputManager.getMouseX();
-        int mouseY = inputManager.getMouseY();
-
         int hoveredIndex = drawManager.getShipSelectionOptionAt(
-                this, this.shipTypes, mouseX, mouseY);
+                this, this.shipTypes, inputManager.getMouseX(), inputManager.getMouseY());
+        MenuSelection.Result result = this.menuSelection.processInput(
+                inputManager, inputDelay, hoveredIndex, true);
 
-        // Update the selected ship when hovering over a valid option.
-        if (hoveredIndex != -1 && hoveredIndex != this.selectedIndex) {
-            this.selectedIndex = hoveredIndex;
-        }
-
-        // Play the move sound only when the mouse enters a different option.
-        if (hoveredIndex != -1 && hoveredIndex != this.lastHoveredIndex) {
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
-        }
-        this.lastHoveredIndex = hoveredIndex;
-
-        // Detect a new left mouse click.
-        boolean mousePressed = inputManager.isMousePressed();
-        boolean newMouseClick = mousePressed && !wasMousePressed;
-
-        wasMousePressed = mousePressed;
-
-        // Confirm the ship when clicking on a valid option.
-        if (newMouseClick
-                && hoveredIndex != -1
-                && this.inputDelay.checkFinished()) {
-            this.selectedIndex = hoveredIndex;
+        if (result == MenuSelection.Result.MOVED) {
+            AudioManager.playSFX(MenuSelection.MENU_MOVE_SOUND);
+        } else if (result == MenuSelection.Result.CONFIRMED) {
             confirmSelection();
-            if (!this.isRunning) return;
-        }
-
-        draw();
-
-        if (!this.selectionCooldown.checkFinished()
-                || !this.inputDelay.checkFinished()) {
-            return;
-        }
-
-        if (this.inputManager.isKeyDown(KeyEvent.VK_UP)
-                || this.inputManager.isKeyDown(KeyEvent.VK_W)) {
-            this.selectedIndex =
-                    (this.selectedIndex - 1 + this.shipTypes.length)
-                            % this.shipTypes.length;
-            this.selectionCooldown.reset();
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
-        } else if (this.inputManager.isKeyDown(KeyEvent.VK_DOWN)
-                || this.inputManager.isKeyDown(KeyEvent.VK_S)) {
-            this.selectedIndex =
-                    (this.selectedIndex + 1) % this.shipTypes.length;
-            this.selectionCooldown.reset();
-            AudioManager.playSFX("audio/sfx/menu_move.wav");
-        } else if (this.inputManager.isKeyDown(KeyEvent.VK_SPACE)
-                || this.inputManager.isKeyDown(KeyEvent.VK_ENTER)) {
-            confirmSelection();
-        } else if (this.inputManager.isKeyDown(KeyEvent.VK_ESCAPE)) {
+        } else if (result == MenuSelection.Result.BACK) {
             this.selectionConfirmed = false;
             this.nextDestination = Destination.HANGAR_MENU;
             this.isRunning = false;
-            AudioManager.playSFX("audio/sfx/menu_back.wav");
+            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
         }
+
+        draw();
     }
 
     private void confirmSelection() {
@@ -120,13 +62,13 @@ public class ShipSelectionScreen extends Screen {
         this.selectionConfirmed = true;
         this.nextDestination = Destination.HANGAR_MENU;
         this.isRunning = false;
-        AudioManager.playSFX("audio/sfx/menu_select.wav");
+        AudioManager.playSFX(MenuSelection.MENU_SELECT_SOUND);
     }
 
     private void draw() {
         this.drawManager.initDrawing(this);
         this.drawManager.drawShipSelection(
-                this, this.shipTypes, this.selectedIndex);
+                this, this.shipTypes, this.menuSelection.getSelectedIndex());
         this.drawManager.completeDrawing(this);
     }
 
@@ -136,6 +78,6 @@ public class ShipSelectionScreen extends Screen {
     }
 
     public final ShipType getSelectedShip() {
-        return this.shipTypes[this.selectedIndex];
+        return this.shipTypes[this.menuSelection.getSelectedIndex()];
     }
 }

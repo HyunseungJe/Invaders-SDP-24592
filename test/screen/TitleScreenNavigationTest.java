@@ -27,9 +27,11 @@ class TitleScreenNavigationTest {
         releaseInput();
         screen = new TitleScreen(448, 520, 60);
         screen.inputDelay = Core.getCooldown(0);
-        selectionCooldown = TitleScreen.class.getDeclaredField("selectionCooldown");
+        Field menuSelection = TitleScreen.class.getDeclaredField("menuSelection");
+        menuSelection.setAccessible(true);
+        Object selection = menuSelection.get(screen);
+        selectionCooldown = selection.getClass().getDeclaredField("selectionCooldown");
         selectionCooldown.setAccessible(true);
-        selectionCooldown.set(screen, Core.getCooldown(0));
         screen.isRunning = true;
         screen.update();
     }
@@ -120,10 +122,19 @@ class TitleScreenNavigationTest {
     }
 
     private void tap(int code) throws Exception {
-        selectionCooldown.set(screen, Core.getCooldown(0));
+        Field time = selectionCooldown.get(screenSelection()).getClass()
+                .getDeclaredField("time");
+        time.setAccessible(true);
+        time.setLong(selectionCooldown.get(screenSelection()), 0);
         key(code, true);
         screen.update();
         key(code, false);
+    }
+
+    private Object screenSelection() throws Exception {
+        Field field = TitleScreen.class.getDeclaredField("menuSelection");
+        field.setAccessible(true);
+        return field.get(screen);
     }
 
     private void key(int code, boolean pressed) {
