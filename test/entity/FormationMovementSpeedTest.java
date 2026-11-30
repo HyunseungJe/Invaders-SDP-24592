@@ -47,6 +47,7 @@ public final class FormationMovementSpeedTest {
 
     public static void main(final String[] args) throws Exception {
         checkOpeningStageKeepsThePaceItHasToday();
+        checkCampaignStagesPreserveStartingPace();
         checkStageSettingChangesThePace();
         checkFormationSpeedsUpAsEnemiesAreDefeated();
         checkAdjacentCountsNearEndAreSmoothOnStageTwo();
@@ -315,5 +316,107 @@ public final class FormationMovementSpeedTest {
         });
         for (int i = 0; i < toKill && i < ships.size(); i++)
             formation.destroy(ships.get(i));
+    }
+
+    /**
+     * Full formations on every campaign stage must keep their original integer
+     * starting step (for example, 2 px on stage 2 instead of drifting to
+     * 2.33 px).
+     */
+    private static void checkCampaignStagesPreserveStartingPace()
+        throws Exception {
+        int[] expectedSteps = { 2, 2, 5, 3, 4, 14, 11 };
+        int totalStages = CampaignStageData.getTotalStages();
+        check(totalStages == expectedSteps.length,
+            "Expected " + expectedSteps.length + " campaign stages (got "
+                + totalStages + ")");
+
+        for (int level = 1; level <= totalStages; level++) {
+            GameSettings settings = CampaignStageData.getStageSettings(level);
+            int expectedStep = expectedSteps[level - 1];
+            boolean diagonal = (level - 1) % 3 == 2;
+
+            GameScreen game = GameScreenFixtures.gameScreen(
+                new GameState(level, 0, 3, 0, 0),
+                settings, false, 448, 520, 60);
+            game.initialize();
+
+            Field field = GameScreen.class
+                .getDeclaredField("enemyShipFormation");
+            field.setAccessible(true);
+            EnemyShipFormation formation =
+                (EnemyShipFormation) field.get(game);
+
+            EnemyShip tracked = null;
+            for (EnemyShip ship : formation) {
+                if (!ship.isDestroyed()) {
+                    tracked = ship;
+                    break;
+                }
+            }
+            check(tracked != null, "Stage " + level + " has a ship to track");
+
+            int lastX = tracked.getPositionX();
+            int lastY = tracked.getPositionY();
+            int movesObserved = 0;
+            int maxHorizontalStep = 0;
+            double maxEuclideanStep = 0;
+
+            for (int frame = 0; frame < SAMPLE_FRAMES; frame++) {
+                formation.update();
+                int x = tracked.getPositionX();
+                int y = tracked.getPositionY();
+                int dx = Math.abs(x - lastX);
+                int dy = Math.abs(y - lastY);
+
+                if (dx > 0 || dy > 0) {
+                    movesObserved++;
+                    maxHorizontalStep = Math.max(maxHorizontalStep, dx);
+                    double dist = Math.hypot(dx, dy);
+                    maxEuclideanStep = Math.max(maxEuclideanStep, dist);
+
+                    if (!diagonal && movesObserved <= 8) {
+                        check(dx == expectedStep, "Stage " + level
+                            + " full formation keeps its " + expectedStep
+                            + " px horizontal step (move " + movesObserved
+                            + " moved " + dx + " px)");
+                    } else if (diagonal && movesObserved <= 3) {
+                        check(Math.abs(dist - expectedStep) <= 0.75, "Stage "
+                            + level + " diagonal starting step stays at "
+                            + expectedStep + " px (move " + movesObserved
+                            + " moved " + dist + " px)");
+                    }
+                }
+                lastX = x;
+                lastY = y;
+            }
+
+            check(movesObserved >= 8,
+                "Stage " + level + " produced movement steps");
+            check(readInt(formation, "movementSpeed")
+                    == settings.getBaseSpeed() + 10,
+                "Stage " + level + " full formation keeps initial "
+                    + "movementSpeed");
+            check(readDouble(formation, "stepRemainder") == 0.0,
+                "Stage " + level + " full formation accumulates no "
+                    + "fractional remainder");
+            if (diagonal) {
+                check(maxEuclideanStep <= expectedStep + 0.75, "Stage "
+                    + level + " never exceeds its " + expectedStep
+                    + " px starting diagonal step (max "
+                    + maxEuclideanStep + ")");
+            } else {
+                check(maxHorizontalStep == expectedStep, "Stage " + level
+                    + " max horizontal step stays at " + expectedStep
+                    + " px (measured " + maxHorizontalStep + ")");
+            }
+        }
+    }
+
+    private static double readDouble(final Object target, final String name)
+        throws Exception {
+        Field field = EnemyShipFormation.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.getDouble(target);
     }
 }

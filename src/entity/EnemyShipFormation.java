@@ -380,23 +380,36 @@ private int getBulletSpeed() {
     }
 
     /**
+     * Integer starting step for a full formation, matching the original
+     * {@code baseStep * REFERENCE_SPEED / (baseSpeed + MINIMUM_SPEED)} scaling
+     * so every stage preserves its existing full-formation pace.
+     *
+     * @param baseStep
+     *            Step, in pixels, of a full formation on the opening stage.
+     * @return Starting step length in pixels.
+     */
+    private int initialStep(final int baseStep) {
+        int initialSpeed = Math.max(1, this.baseSpeed + MINIMUM_SPEED);
+        return Math.max(1,
+            Math.min(MAX_STEP, baseStep * REFERENCE_SPEED / initialSpeed));
+    }
+
+    /**
      * Exact fractional step for the current stage setting and defeated share.
-     * Linearly interpolates from the stage's initial step to the capped final
-     * step so fast stages keep accelerating across the whole wave instead of
-     * hitting the ceiling early.
+     * Starts from the stage's preserved integer {@link #initialStep(int)} and
+     * linearly interpolates to the capped final step so fast stages keep
+     * accelerating across the whole wave without altering the starting pace.
      *
      * @param baseStep
      *            Step, in pixels, of a full formation on the opening stage.
      * @return Continuous step length in pixels.
      */
     private double exactScaledStep(final int baseStep) {
-        int initialSpeed = Math.max(1, this.baseSpeed + MINIMUM_SPEED);
-        double initialStep = Math.max(1.0, Math.min(MAX_STEP,
-            (double) baseStep * REFERENCE_SPEED / initialSpeed));
+        int startStep = initialStep(baseStep);
         double finalStep = Math.min(MAX_STEP,
-            initialStep * MAX_SPEED_MULTIPLIER);
-        return initialStep
-            + (finalStep - initialStep) * currentDefeatedProportion();
+            startStep * MAX_SPEED_MULTIPLIER);
+        return startStep
+            + (finalStep - startStep) * currentDefeatedProportion();
     }
 
     /**
@@ -561,9 +574,11 @@ private int getBulletSpeed() {
         int movementX = 0;
         int movementY = 0;
         int baseStep = patternBaseStep();
+        int initialSpeed = Math.max(1, this.baseSpeed + MINIMUM_SPEED);
+        int startStep = initialStep(baseStep);
         double exactStep = exactScaledStep(baseStep);
         this.movementSpeed = Math.max(1,
-            (int) Math.round(baseStep * REFERENCE_SPEED / exactStep));
+            (int) Math.round(initialSpeed * (startStep / exactStep)));
 
         movementInterval++;
 
