@@ -8,6 +8,13 @@ import engine.GameState;
 import screen.GameScreen;
 import screen.GameScreenFixtures;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+
+import campaign.CampaignStageData;
+
 /**
  * Standalone checks that the formation's pace follows the stage setting and
  * the number of enemies left, and that it still starts at the pace the game
@@ -42,6 +49,8 @@ public final class FormationMovementSpeedTest {
         checkOpeningStageKeepsThePaceItHasToday();
         checkStageSettingChangesThePace();
         checkFormationSpeedsUpAsEnemiesAreDefeated();
+        checkAdjacentCountsNearEndAreSmoothOnStageTwo();
+        checkFastStageAcceleratesBeyondEarlyKills();
         checkPaceIsCapped();
 
         System.out.println("Formation movement speed checks passed.");
@@ -191,5 +200,120 @@ public final class FormationMovementSpeedTest {
         Field field = EnemyShipFormation.class.getDeclaredField(name);
         field.setAccessible(true);
         return field.getInt(target);
+    }
+
+    /**
+     * On normal stage 2 (wave pattern, 25 enemies), defeating one enemy near
+     * the end must change the actual pace smoothly rather than jumping by 25%.
+     */
+    private static void checkAdjacentCountsNearEndAreSmoothOnStageTwo()
+        throws Exception {
+        GameSettings stage2 = CampaignStageData.getStageSettings(2);
+        double fourLeft = stagePace(stage2, 2, 21);
+        double threeLeft = stagePace(stage2, 2, 22);
+        double twoLeft = stagePace(stage2, 2, 23);
+        double oneLeft = stagePace(stage2, 2, 24);
+
+        check(fourLeft < threeLeft && threeLeft < twoLeft
+                && twoLeft < oneLeft,
+            "Stage 2 pace increases across adjacent end-game counts ("
+                + fourLeft + " < " + threeLeft + " < " + twoLeft
+                + " < " + oneLeft + ")");
+        check((threeLeft - fourLeft) / fourLeft < 0.08,
+            "Stage 2 pace change from 4 to 3 enemies stays gradual ("
+                + fourLeft + " to " + threeLeft + ")");
+        check((twoLeft - threeLeft) / threeLeft < 0.08,
+            "Stage 2 pace change from 3 to 2 enemies stays gradual ("
+                + threeLeft + " to " + twoLeft + ")");
+        check((oneLeft - twoLeft) / twoLeft < 0.08,
+            "Stage 2 pace change from 2 to 1 enemy stays gradual ("
+                + twoLeft + " to " + oneLeft + ")");
+    }
+
+    /**
+     * On normal stage 7 (56 enemies, baseSpeed 2), the formation must keep
+     * accelerating well past the first 7 kills instead of clamping early.
+     */
+    private static void checkFastStageAcceleratesBeyondEarlyKills()
+        throws Exception {
+        GameSettings stage7 = CampaignStageData.getStageSettings(7);
+        double full = stagePace(stage7, 7, 0);
+        double afterSeven = stagePace(stage7, 7, 7);
+        double half = stagePace(stage7, 7, 28);
+        double threeQuarters = stagePace(stage7, 7, 42);
+        double lastEnemy = stagePace(stage7, 7, 55);
+
+        check(full < afterSeven && afterSeven < half && half < threeQuarters
+                && threeQuarters < lastEnemy,
+            "Stage 7 keeps accelerating across the full wave (" + full
+                + " < " + afterSeven + " < " + half + " < "
+                + threeQuarters + " < " + lastEnemy + ")");
+        check(lastEnemy > afterSeven * 1.15,
+            "Stage 7 still gains meaningful pace over the remaining 49 "
+                + "enemies (" + afterSeven + " to " + lastEnemy + ")");
+        check(lastEnemy <= MAXIMUM_PACE,
+            "Stage 7 stays within the pace cap of " + MAXIMUM_PACE
+                + " px/frame (measured " + lastEnemy + ")");
+    }
+
+    /**
+     * Measures a campaign stage's actual ship pace after defeating an exact
+     * number of enemies in deterministic top-left order.
+     */
+    private static double stagePace(final GameSettings settings,
+                                    final int level, final int toKill) throws Exception {
+        GameScreen game = GameScreenFixtures.gameScreen(
+            new GameState(level, 0, 3, 0, 0),
+            settings, false, 448, 520, 60);
+        game.initialize();
+
+        Field field = GameScreen.class.getDeclaredField("enemyShipFormation");
+        field.setAccessible(true);
+        EnemyShipFormation formation = (EnemyShipFormation) field.get(game);
+
+        destroyExactCount(formation, toKill);
+        formation.update();
+
+        EnemyShip tracked = null;
+        for (EnemyShip ship : formation) {
+            if (!ship.isDestroyed()) {
+                tracked = ship;
+                break;
+            }
+        }
+        check(tracked != null, "Expected a surviving ship to track");
+
+        int lastX = tracked.getPositionX();
+        int lastY = tracked.getPositionY();
+        double travelled = 0;
+        int frames = SAMPLE_FRAMES * 2;
+
+        for (int frame = 0; frame < frames; frame++) {
+            formation.update();
+            int x = tracked.getPositionX();
+            int y = tracked.getPositionY();
+            travelled += Math.hypot(x - lastX, y - lastY);
+            lastX = x;
+            lastY = y;
+        }
+        return travelled / frames;
+    }
+
+    private static void destroyExactCount(final EnemyShipFormation formation,
+                                          final int toKill) {
+        if (toKill <= 0)
+            return;
+        List<EnemyShip> ships = new ArrayList<EnemyShip>();
+        for (EnemyShip ship : formation)
+            ships.add(ship);
+        Collections.sort(ships, new Comparator<EnemyShip>() {
+            public int compare(final EnemyShip left, final EnemyShip right) {
+                if (left.getPositionX() != right.getPositionX())
+                    return left.getPositionX() - right.getPositionX();
+                return left.getPositionY() - right.getPositionY();
+            }
+        });
+        for (int i = 0; i < toKill && i < ships.size(); i++)
+            formation.destroy(ships.get(i));
     }
 }
