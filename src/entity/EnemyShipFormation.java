@@ -47,6 +47,12 @@ public class EnemyShipFormation implements Iterable<EnemyShip> {
     private static final int DESCENT_DISTANCE = 20;
     /** Minimum speed allowed. */
     private static final int MINIMUM_SPEED = 10;
+    /**
+     * Maximum speed-up multiplier as the formation is thinned out, keeping
+     * end-of-stage acceleration gradual instead of spiking on the last few
+     * enemies.
+     */
+    private static final double MAX_SPEED_MULTIPLIER = 2.25;
     /** Horizontal step of the wave movement, on the opening stage. */
     private static final int WAVE_X_SPEED = 2;
     /** Maximum vertical amplitude of the wave. */
@@ -511,10 +517,13 @@ private int getBulletSpeed() {
         int movementX = 0;
         int movementY = 0;
         double remainingProportion = (double) this.shipCount
-                / this.initialShipCount;
-        this.movementSpeed = (int) (Math.pow(remainingProportion, 2)
-                * this.baseSpeed);
-        this.movementSpeed += MINIMUM_SPEED;
+            / this.initialShipCount;
+        double defeatedProportion = 1.0 - remainingProportion;
+        double speedMultiplier = 1.0
+            + (MAX_SPEED_MULTIPLIER - 1.0) * defeatedProportion;
+        int initialSpeed = this.baseSpeed + MINIMUM_SPEED;
+        this.movementSpeed = Math.max(MINIMUM_SPEED,
+            (int) Math.round(initialSpeed / speedMultiplier));
 
         movementInterval++;
 

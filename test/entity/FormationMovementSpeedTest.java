@@ -76,19 +76,23 @@ public final class FormationMovementSpeedTest {
                         + "difference (" + slowest + " vs " + reference + ")");
     }
 
-    /** The formation accelerates as it is thinned out. */
+    /** The formation accelerates gradually as it is thinned out. */
     private static void checkFormationSpeedsUpAsEnemiesAreDefeated()
-            throws Exception {
+        throws Exception {
         double full = pace(60, 0);
         double half = pace(60, 50);
         double nearlyCleared = pace(60, 90);
+        double lastEnemy = pace(60, 95);
 
         check(full < half && half < nearlyCleared,
-                "The pace rises as enemies are defeated (" + full + " < "
-                        + half + " < " + nearlyCleared + ")");
-        check(nearlyCleared > full * 3,
-                "A nearly cleared formation is markedly faster (" + full
-                        + " to " + nearlyCleared + ")");
+            "The pace rises as enemies are defeated (" + full + " < "
+                + half + " < " + nearlyCleared + ")");
+        check(nearlyCleared > full * 1.5 && nearlyCleared < full * 2.5,
+            "A nearly cleared formation speeds up gradually rather than "
+                + "spiking (" + full + " to " + nearlyCleared + ")");
+        check(lastEnemy < full * 2.5,
+            "The last remaining enemy stays within the gradual speed-up "
+                + "range (" + full + " to " + lastEnemy + ")");
     }
 
     /** A nearly cleared formation must not jump across the screen. */
