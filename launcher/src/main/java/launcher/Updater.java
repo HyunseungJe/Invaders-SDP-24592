@@ -30,6 +30,13 @@ final class Updater {
     }
 
     Result refresh(boolean offline, boolean prereleases, Consumer<String> status) throws IOException {
+        // Main artifacts identify a commit to verify, not a release channel to update from.
+        if (bundledJar != null && Files.isRegularFile(bundledJar)
+                && bundledVersion != null && bundledVersion.startsWith("main-")) {
+            status.accept("Preparing the bundled main build...");
+            Installation.Installed bundled = installation.cache(bundledJar, bundledVersion);
+            return new Result(bundled, "Ready to play the bundled main build", null);
+        }
         Installation.Installed installed = null;
         String warning = null;
         try { installed = installation.current().orElse(null); }
@@ -73,7 +80,7 @@ final class Updater {
         if (installed == null) return true;
         Optional<ReleaseVersion> next = ReleaseVersion.parse(candidate);
         Optional<ReleaseVersion> current = ReleaseVersion.parse(installed.version());
-        if (next.isEmpty()) return false; // Never replace a cached game with a development bundle.
+        if (next.isEmpty()) return false;
         return current.isEmpty() || next.get().compareTo(current.get()) > 0;
     }
 

@@ -83,24 +83,27 @@ final class Installation implements AutoCloseable {
     }
 
     Installed install(Path source, String version) throws IOException {
+        Installed installed = cache(source, version);
+        activate(installed);
+        return installed;
+    }
+
+    /** Stores a verified game without changing the release launcher's current or previous version. */
+    Installed cache(Path source, String version) throws IOException {
         if (!safeVersion(version)) throw new IOException("Invalid game version.");
         validateJar(source);
         String hash = digest(source);
         Path target = gamePath(version, hash);
         Files.createDirectories(target.getParent());
-        if (!Files.exists(target)) {
+        if (!Files.exists(target) || !hash.equals(digest(target))) {
             Path staged = Files.createTempFile(target.getParent(), "game-", ".part");
             try {
                 Files.copy(source, staged, StandardCopyOption.REPLACE_EXISTING);
                 if (!hash.equals(digest(staged))) throw new IOException("Game copy failed verification.");
-                Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } finally { Files.deleteIfExists(staged); }
-        } else if (!hash.equals(digest(target))) {
-            throw new IOException("An installed game file is damaged. Choose a new --data-dir to repair it.");
         }
-        Installed installed = new Installed(version, target, hash);
-        activate(installed);
-        return installed;
+        return new Installed(version, target, hash);
     }
 
     void activate(Installed installed) throws IOException {

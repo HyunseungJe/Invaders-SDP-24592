@@ -11,6 +11,7 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -62,32 +63,18 @@ public final class Launcher {
             if (!console && GraphicsEnvironment.isHeadless()) {
                 throw new IOException("No graphical display is available. Use --check-only to install an update.");
             }
-            Installation installation = new Installation(options.directory(), options.repository());
-            try {
-                Transfer transfer = new Transfer();
-                String bundledVersion = config.getProperty("bundledVersion");
-                Path location = Path.of(Launcher.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-                Path bundle = location.getParent().resolve("lib/space-invaders-" + bundledVersion + ".jar");
-                // A launcher pointed at another repository must not seed it with this repository's bundle.
-                if (!options.repository().equalsIgnoreCase(config.getProperty("repository"))) bundle = null;
-                Updater updater = new Updater(installation, new GitHubReleases(options.repository(), transfer),
-                        transfer, bundle, bundledVersion);
-                if (console) {
-                    int code;
-                    try (installation) {
-                        Updater.Result result = updater.refresh(options.offline(), options.prereleases(), System.out::println);
-                        System.out.println(result.message() + " (" + result.installed().version() + ")");
-                        if (result.warning() != null) System.err.println(result.warning());
-                        code = options.play() ? GameRunner.start(result.installed(), installation.directory).waitFor() : 0;
-                    }
-                    if (code != 0) System.exit(code);
-                } else {
-                    UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-                    SwingUtilities.invokeLater(() -> new Window(installation, updater, options).open());
+            if (console) {
+                int code;
+                try (Installation installation = new Installation(options.directory(), options.repository())) {
+                    Updater updater = createUpdater(installation, options, config);
+                    Updater.Result result = updater.refresh(options.offline(), options.prereleases(), System.out::println);
+                    System.out.println(result.message() + " (" + result.installed().version() + ")");
+                    if (result.warning() != null) System.err.println(result.warning());
+                    code = options.play() ? GameRunner.start(result.installed(), installation.directory).waitFor() : 0;
                 }
-            } catch (Exception e) {
-                installation.close();
-                throw e;
+                if (code != 0) System.exit(code);
+            } else {
+                openWindow(options, config);
             }
         } catch (Exception e) {
             String message = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -96,6 +83,30 @@ public final class Launcher {
                 JOptionPane.showMessageDialog(null, message, "Space Invaders Launcher", JOptionPane.ERROR_MESSAGE);
             }
             System.exit(1);
+        }
+    }
+
+    private static Updater createUpdater(Installation installation, LaunchOptions options, Properties config)
+            throws URISyntaxException {
+        Transfer transfer = new Transfer();
+        String bundledVersion = config.getProperty("bundledVersion");
+        Path location = Path.of(Launcher.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path bundle = location.getParent().resolve("lib/space-invaders-" + bundledVersion + ".jar");
+        // A launcher pointed at another repository must not seed it with this repository's bundle.
+        if (!options.repository().equalsIgnoreCase(config.getProperty("repository"))) bundle = null;
+        return new Updater(installation, new GitHubReleases(options.repository(), transfer),
+                transfer, bundle, bundledVersion);
+    }
+
+    private static void openWindow(LaunchOptions options, Properties config) throws Exception {
+        Installation installation = new Installation(options.directory(), options.repository());
+        try {
+            Updater updater = createUpdater(installation, options, config);
+            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+            SwingUtilities.invokeLater(() -> new Window(installation, updater, options).open());
+        } catch (Exception e) {
+            try { installation.close(); } catch (IOException closeFailure) { e.addSuppressed(closeFailure); }
+            throw e;
         }
     }
 

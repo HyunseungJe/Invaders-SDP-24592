@@ -1,6 +1,6 @@
 # Launcher
 
-The Java 17 launcher runs independently of the game. Each time it opens, it checks the configured GitHub repository for a newer release, downloads the release ZIP and its SHA-256 file, and installs only the game JAR. The game starts in a separate JVM when you press **Play**. The launcher stays open until the game closes.
+The Java 17 launcher runs independently of the game. Release distributions check the configured GitHub repository for a newer release, download the release ZIP and its SHA-256 file, and install only the game JAR. Main build ZIPs select their bundled commit without checking for releases. The game starts in a separate JVM when you press **Play**. The launcher stays open until the game closes.
 
 ## Installation
 
@@ -17,7 +17,9 @@ Java 17 or newer is required. Run the Java command from the extracted folder. Th
 
 You can instead download only `space-invaders-launcher.jar`; on its first online run it installs the latest game from GitHub Releases. With no release and no bundled/cached game, it shows an error instead of launching an incomplete installation. The default repository is `ogaji/Invaders-SDP-24592`.
 
-The default update channel follows GitHub's latest stable release. **Include pre-releases** also considers `vMAJOR.MINOR.PATCH-rcN` tags and picks the highest version across release pages. The UI remembers this choice. Switching channels never downgrades an installed version. Development ZIPs can bootstrap offline, then move to a published version on the next successful check.
+The default update channel follows GitHub's latest stable release. **Include pre-releases** also considers `vMAJOR.MINOR.PATCH-rcN` tags and picks the highest version across release pages. The UI remembers this choice. Switching release channels never downgrades an installed release.
+
+A `main-<commit SHA>` ZIP always selects its bundled game, even if another main build or a stable release is already cached. It caches that game without changing `current.properties` or `previous.properties`, preserving the release launcher's version selection and recovery history. It does not check the release channel, so opening a particular ZIP lets you verify that exact commit online or offline. An invalid main bundle reports an error instead of silently selecting another build. A launcher without its bundled game uses the normal release channel; other development bundles can bootstrap offline and then move to a published release.
 
 ## Updates and saved progress
 
@@ -31,18 +33,18 @@ The launcher keeps its installation in the following per-user location, with a r
 
 The default repository subfolder is `ogaji-invaders-sdp-24592`. It contains:
 
-- `versions/<version>/<sha256>.jar`: verified game files, kept immutable during updates.
-- `current.properties` and `previous.properties`: active and previous game versions.
+- `versions/<version>/<sha256>.jar`: verified game files; intact cached files are reused.
+- `current.properties` and `previous.properties`: active and previous versions for the release launcher; main ZIPs leave both records unchanged.
 - `saves/`: high scores, purchases, and game working files; passed to the game through `invaders.storageDir`.
 - `game.log`: output from the game process.
 
 Records, achievements, and Java Preferences retain the game's existing per-user locations. The launcher does not delete or replace them. Existing scores/purchases from direct `bin/space-invaders` launches are not imported automatically: with both applications closed, copy `scores` and `player_assets.properties` from the old `lib/` folder into the launcher's `saves/` folder if needed. Keep a copy of the originals.
 
-A ZIP is staged in the installation folder, size-limited, checked against its SHA-256 file, and inspected for the expected executable game JAR. Archive paths are never extracted into user directories. The game JAR is validated and copied into a version directory before an atomic pointer change activates it. The installation must be on a filesystem supporting atomic file moves. A failed download, missing asset, invalid checksum, or invalid game archive keeps the previous installation available. If the active file is damaged, startup attempts the previous version. An installation lock prevents two launchers from using the same folder simultaneously.
+A ZIP is staged in the installation folder, size-limited, checked against its SHA-256 file, and inspected for the expected executable game JAR. Archive paths are never extracted into user directories. The game JAR is validated and copied into a version directory before an atomic pointer change activates it. The installation must be on a filesystem supporting atomic file moves. A failed release download, missing asset, invalid checksum, or invalid game archive keeps the previous installation available. A damaged cache file can be replaced atomically from a verified bundle or download, including when no previous version exists. Recovery keeps the same data directory and saves. Release startup can also fall back to the previous installed version. An installation lock prevents two launchers from using the same folder simultaneously.
 
 Checksums detect incomplete or changed downloads; they are not an independent signature if the release account itself is compromised. Only the designated release maintainers should publish assets. HTTPS is required for production downloads.
 
-Game updates do not overwrite the running launcher. To update the launcher itself, download a new launcher JAR or ZIP and reopen it; it reuses the existing per-user installation and saves. The launcher only installs higher numbered versions, so publish a new version rather than replacing assets under an existing tag.
+Game updates do not overwrite the running launcher. To update the launcher itself, download a new launcher JAR or ZIP and reopen it; it reuses the existing per-user installation and saves. Release updates only install higher numbered versions, so publish a new version rather than replacing assets under an existing tag.
 
 ## Command-line use
 
@@ -63,4 +65,4 @@ For tag `v1.2.3`, publish `space-invaders-1.2.3.zip` and `space-invaders-1.2.3.z
 
 ## Verification
 
-Run `:launcher:test` for local HTTP fixture tests covering installation, newer versions, stable/RC selection, pagination, no downgrade, offline bootstrap, checksums, truncation, invalid archives, path traversal, cache recovery, locking, Unicode/spaced paths, and real child-JVM execution. A subprocess test also runs the packaged standalone launcher without an external library folder. CI runs these checks on Windows, Linux, and macOS with Java 17, then extracts the actual game ZIP and boots the platform's launch script with `--offline --check-only`. The game still needs the manual play/sound/persistence checks described in [Releasing](RELEASING.md).
+Run `:launcher:test` for local HTTP fixture tests covering installation, newer versions, stable/RC selection, pagination, no downgrade, main bundle selection, offline bootstrap, checksums, truncation, invalid archives, path traversal, cache recovery with and without a previous version, locking, Unicode/spaced paths, and real child-JVM execution. Subprocess tests also run the packaged standalone launcher without an external library folder and verify CLI failure messages, exit codes, and lock release. CI runs these checks on Windows, Linux, and macOS with Java 17, then extracts the actual game ZIP and boots the platform's launch script with `--offline --check-only`. The game still needs the manual play/sound/persistence checks described in [Releasing](RELEASING.md).

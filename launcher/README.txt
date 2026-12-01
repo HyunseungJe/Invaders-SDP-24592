@@ -7,9 +7,14 @@ macOS:   open Launch.command, or run: sh launch.sh
 Linux:   run: sh launch.sh
 Any OS:  java -jar space-invaders-launcher.jar
 
-The launcher checks GitHub Releases when it opens. Press Play when it is ready.
+Release ZIPs check GitHub Releases when the launcher opens. Press Play when ready.
 If you are offline, the bundled or previously installed game can still run.
 Enable "Include pre-releases" to receive release candidates.
+
+Main build ZIPs always select their bundled commit and do not check for releases,
+even when another build is already cached. Open the ZIP for the commit you want
+to verify, then press Play. Main builds preserve the release launcher's version
+selection and recovery history, along with the shared saves.
 
 The launcher downloads a release ZIP, verifies its SHA-256 checksum, and installs
 only the game JAR. It keeps your saves outside the version directories. A failed

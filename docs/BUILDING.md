@@ -63,7 +63,7 @@ To run one suite, use `test --tests "engine.FileManagerTest"` for JUnit or `smok
 
 For the latest `main` build, open the successful **Java 17 Gradle build** run on the repository's **Actions** page and download the `main-<commit SHA>` artifact. It contains `space-invaders-main-<short SHA>.zip` and is available for seven days. Pull request runs do not upload a game ZIP. Tagged builds are available on the repository's **Releases** page.
 
-Extract the game ZIP and run `Launch.bat` on Windows, `Launch.command` on macOS, or `sh launch.sh` on Linux/macOS. Java 17 or later must be installed. The launcher checks GitHub Releases and updates the game JAR before you press **Play**. `java -jar space-invaders-launcher.jar` also works on all three platforms. The existing `bin/space-invaders` scripts run the bundled game directly without updating.
+Extract the game ZIP and run `Launch.bat` on Windows, `Launch.command` on macOS, or `sh launch.sh` on Linux/macOS. Java 17 or later must be installed. Release ZIPs check GitHub Releases and update the game JAR before you press **Play**. A main ZIP always selects its bundled commit without checking for releases, even when another build is already cached. `java -jar space-invaders-launcher.jar` also works on all three platforms. The existing `bin/space-invaders` scripts run the bundled game directly without updating.
 
 Build the ZIP with `distZip -PreleaseVersion=0.2.0-rc1`. Build just the independent executable launcher JAR with `:launcher:jar`, and run its update/install regression tests with `:launcher:test`. Launcher tests are also part of root `check`. Its JUnit report is `launcher/build/reports/tests/test/index.html`. See [Launcher](LAUNCHER.md) for options, data directories, and the update contract.
 
