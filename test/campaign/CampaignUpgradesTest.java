@@ -44,7 +44,7 @@ class CampaignUpgradesTest {
             ship.restoreBaseStats();
             assertEquals(speed, ship.getSpeed());
             assertEquals(interval, ship.getShootingInterval());
-            PlayerStatus status = new PlayerStatus(1, upgrades.getMaxLives(type), type.isShieldCapable());
+            PlayerStatus status = new PlayerStatus(1, upgrades.getMaxLives(type));
             status.applySlow(ship);
             status.clearSlowDebuff();
             assertEquals(speed, ship.getSpeed(), "Slow expiry preserves the upgraded baseline");

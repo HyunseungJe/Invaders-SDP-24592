@@ -7,9 +7,8 @@ import java.util.List;
  * Manages the player's discrete lives and damage processing. The current game
  * does not model a separate health pool; one accepted hit consumes one life.
  *
- * A timed shield can absorb incoming damage, and a timed slow can affect ship
- * movement. These statuses are held here so damage and effect timing have one
- * owner and the Gameplay HUD can read their remaining time.
+ * A timed slow can affect ship movement. Its timing and notifications are
+ * held here so the Gameplay HUD can react without polling.
  *
  * Every change is announced to the registered
  * {@link PlayerStatusListener}s, so the Gameplay HUD and Visual Effect
@@ -17,8 +16,6 @@ import java.util.List;
  */
 public class PlayerStatus {
 
-    /** Duration of a shield, in milliseconds. */
-    private static final int SHIELD_DURATION = 3000;
     /** Duration of the slow debuff, in milliseconds. */
     private static final int SLOW_DURATION = 2000;
 
@@ -28,8 +25,6 @@ public class PlayerStatus {
         STARTED,
         /** The active slow debuff's duration was restarted. */
         REFRESHED,
-        /** The active shield prevented the slow debuff. */
-        BLOCKED_BY_SHIELD,
         /** The player has no remaining lives. */
         PLAYER_DEAD
     }
@@ -38,26 +33,6 @@ public class PlayerStatus {
     private int lives;
     /** Maximum number of lives for the selected game setup. */
     private final int maxLives;
-    /**
-     * Point in time the shield lasts until. The shield is active only while
-     * the current time is before it, so a stale value from an expired shield
-     * is harmless. Never compare this field against zero to decide whether a
-     * shield is up; call {@link #isShieldActive()}.
-     */
-    private long shieldExpiryTime;
-    /**
-     * Whether the selected ship may hold a shield. Ships that cannot are
-     * refused by {@link #activateShield()}. This covers only the timed shield
-     * held here; the Energy Shield item lives on {@link Ship} and is guarded
-     * separately in {@link Ship#setShieldActive(boolean)}.
-     */
-    private final boolean shieldCapable;
-    /**
-     * Whether a shield was up the last time the clock was looked at. Keeps
-     * {@link PlayerStatusEvent.Type#SHIELD_ENDED} to one event per shield,
-     * since nothing counts the shield down frame by frame.
-     */
-    private boolean shieldAnnounced;
     /** Point in time the current slow debuff expires. */
     private long slowExpiryTime;
     /** Ship whose movement is currently affected by the slow debuff. */
@@ -75,10 +50,7 @@ public class PlayerStatus {
             new ArrayList<PlayerStatusListener>();
 
     /**
-     * Creates a valid player-life state for a ship that cannot hold a
-     * shield. A ship has to be declared shield-capable explicitly with
-     * {@link #PlayerStatus(int, int, boolean)}, so a caller that forgets the
-     * capability never hands every ship a shield.
+     * Creates a valid player-life state.
      *
      * @param initialLives
      *            Initial number of lives.
@@ -86,23 +58,6 @@ public class PlayerStatus {
      *            Maximum number of lives.
      */
     public PlayerStatus(final int initialLives, final int maxLives) {
-        this(initialLives, maxLives, false);
-    }
-
-    /**
-     * Creates a valid player-life state for a ship that may or may not be
-     * allowed to hold a shield.
-     *
-     * @param initialLives
-     *            Initial number of lives.
-     * @param maxLives
-     *            Maximum number of lives.
-     * @param shieldCapable
-     *            Whether the selected ship may hold a shield at all.
-     */
-    public PlayerStatus(final int initialLives, final int maxLives,
-            final boolean shieldCapable) {
-        this.shieldCapable = shieldCapable;
         if (maxLives <= 0)
             throw new IllegalArgumentException(
                     "Maximum lives must be positive.");
@@ -150,25 +105,20 @@ public class PlayerStatus {
     }
 
     /**
-     * Updates timed player effects. The shield is held as an expiry time rather
-     * than counted down frame by frame, so something has to look at the clock
-     * for its end to be announced; {@link screen.GameScreen} calls this once per
-     * frame.
+     * Updates timed player effects. {@link screen.GameScreen} calls this once
+     * per frame so an expired slow is ended and announced.
      */
     public final void update() {
-        announceExpiredShield();
         updateSlowDebuff();
     }
 
     /**
-     * Applies or refreshes a two-second, 50-percent movement slow. An active
-     * shield blocks a new slow and also clears an existing one on the next
-     * status update. Successful starts and refreshes are published to the
-     * registered status listeners.
+     * Applies or refreshes a two-second, 50-percent movement slow. Successful
+     * starts and refreshes are published to the registered status listeners.
      *
      * @param ship
      *            Player ship to affect.
-     * @return Whether the effect started, refreshed, or was blocked.
+     * @return Whether the effect started, refreshed, or the player was dead.
      * @throws IllegalArgumentException
      *             If {@code ship} is {@code null}.
      */
@@ -176,12 +126,9 @@ public class PlayerStatus {
         if (ship == null)
             throw new IllegalArgumentException("Ship cannot be null.");
 
-        announceExpiredShield();
         updateSlowDebuff();
         if (!isAlive())
             return SlowApplicationResult.PLAYER_DEAD;
-        if (isShieldActive())
-            return SlowApplicationResult.BLOCKED_BY_SHIELD;
 
         boolean refreshed = isSlowActive() && this.slowedShip == ship;
         if (this.slowedShip != null && this.slowedShip != ship)
@@ -220,7 +167,6 @@ public class PlayerStatus {
     /** Checks the logical slow state without mutating it or publishing events. */
     final boolean isSlowActiveAt(final long now) {
         return this.slowedShip != null && isAlive()
-                && !isShieldActiveAt(now)
                 && now < this.slowExpiryTime;
     }
 
@@ -241,12 +187,12 @@ public class PlayerStatus {
         return SLOW_DURATION;
     }
 
-    /** Synchronizes slow state with life, shield, base speed, and expiry. */
+    /** Synchronizes slow state with life, base speed, and expiry. */
     private void updateSlowDebuff() {
         if (this.slowedShip == null)
             return;
 
-        if (!isAlive() || isShieldActive()) {
+        if (!isAlive()) {
             endSlowDebuff();
             return;
         }
@@ -300,36 +246,10 @@ public class PlayerStatus {
     }
 
     /**
-     * Sends {@link PlayerStatusEvent.Type#SHIELD_ENDED} once, the first time
-     * the clock is read after the shield has run out. Called before anything
-     * that depends on the shield being up, so the end of a shield is never
-     * announced after the hit that got through it.
-     */
-    private void announceExpiredShield() {
-        if (!this.shieldAnnounced || isShieldActive())
-            return;
-
-        // Cleared before publishing, so a listener that calls back in does
-        // not see the same expiry a second time.
-        this.shieldAnnounced = false;
-        publish(PlayerStatusEvent.shieldEnded(this));
-    }
-
-    /**
-     * Processes incoming damage and reduces lives. An active shield absorbs
-     * the hit, so no life is lost and the caller is told that no damage was
-     * applied. Every damage source reaches this method, so the shield covers
-     * enemy bullets and boss bullets alike.
-     *
-     * @param damage
-     *            Amount of damage to apply.
-     * @return Whether damage was applied.
-     */
-    /**
      * Announces a hit that a protection outside this class absorbed, such as
      * the Energy Shield item held by {@link Ship}. No life is taken; this
      * only tells the listeners, so that a blocked hit is reported the same
-     * way whichever shield blocked it.
+     * way whichever external protection blocked it.
      *
      * @param damage
      *            Amount of damage that was absorbed.
@@ -340,15 +260,16 @@ public class PlayerStatus {
         publish(PlayerStatusEvent.damageBlocked(this, damage));
     }
 
+    /**
+     * Processes incoming damage and reduces lives.
+     *
+     * @param damage
+     *            Amount of damage to apply.
+     * @return Whether damage was applied.
+     */
     public final boolean takeDamage(final int damage) {
         if (damage <= 0 || !isAlive())
             return false;
-
-        announceExpiredShield();
-        if (isShieldActive()) {
-            publish(PlayerStatusEvent.damageBlocked(this, damage));
-            return false;
-        }
 
         this.lives = Math.max(0, this.lives - damage);
         publish(PlayerStatusEvent.damageTaken(this, damage));
@@ -374,79 +295,13 @@ public class PlayerStatus {
     }
 
     /**
-     * Grants a shield, or refreshes the one already active. The player takes
-     * no damage until it expires. A refresh is announced as its own kind of
-     * event, so the HUD can restart a gauge rather than start a second one.
-     */
-    public final boolean activateShield() {
-        if (!this.shieldCapable)
-            return false;
-
-        announceExpiredShield();
-
-        boolean refreshed = isShieldActive();
-        this.shieldExpiryTime = currentTimeMillis() + SHIELD_DURATION;
-        this.shieldAnnounced = true;
-        publish(refreshed ? PlayerStatusEvent.shieldRefreshed(this)
-                : PlayerStatusEvent.shieldStarted(this));
-        return true;
-    }
-
-    /**
-     * Reports whether the selected ship may hold a shield at all.
-     *
-     * @return True if a shield can be raised.
-     */
-    public final boolean isShieldCapable() {
-        return this.shieldCapable;
-    }
-
-    /**
-     * Reads the clock the shield is measured against. Tests override this to
-     * reach the expiry boundary without waiting. A pause feature would also
-     * hook in here, since the wall clock keeps running while the game is
-     * paused.
+     * Reads the clock the slow is measured against. Tests override this to
+     * reach the expiry boundary without waiting.
      *
      * @return Current time in milliseconds.
      */
     long currentTimeMillis() {
         return System.currentTimeMillis();
-    }
-
-    /** Ends an active shield immediately, if there is one. */
-    public final void clearShield() {
-        boolean wasActive = isShieldActive();
-
-        this.shieldExpiryTime = 0;
-        this.shieldAnnounced = false;
-        if (wasActive)
-            publish(PlayerStatusEvent.shieldEnded(this));
-    }
-
-    /** @return Whether a shield is currently absorbing damage. */
-    public final boolean isShieldActive() {
-        return isShieldActiveAt(currentTimeMillis());
-    }
-
-    /** Checks shield activity at a caller-supplied instant without side effects. */
-    final boolean isShieldActiveAt(final long now) {
-        return this.shieldExpiryTime > now;
-    }
-
-    /**
-     * Reports how much of the shield is left, for HUD gauges.
-     *
-     * @return Milliseconds left on the active shield, or zero when no shield
-     *         is active.
-     */
-    public final int getShieldRemainingMillis() {
-        long remaining = this.shieldExpiryTime - currentTimeMillis();
-        return remaining > 0 ? (int) remaining : 0;
-    }
-
-    /** @return Full duration of a shield, in milliseconds, for HUD gauges. */
-    public static int getShieldDuration() {
-        return SHIELD_DURATION;
     }
 
     /** @return Current number of lives. */

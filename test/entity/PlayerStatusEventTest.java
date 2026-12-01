@@ -6,17 +6,14 @@ import java.util.List;
 /** Deterministic checks for the player status events. */
 public final class PlayerStatusEventTest {
 
-    /**
-     * Player status driven by a clock the test moves by hand, so the shield
-     * expiry event is reached without waiting for real time.
-     */
+    /** Player status driven by a clock the test moves by hand. */
     private static final class FakeClockStatus extends PlayerStatus {
 
         /** Current value of the fake clock, in milliseconds. */
         private long now;
 
         private FakeClockStatus(final int initialLives, final int maxLives) {
-            super(initialLives, maxLives, true);
+            super(initialLives, maxLives);
             this.now = 1000000L;
         }
 
@@ -99,14 +96,9 @@ public final class PlayerStatusEventTest {
         checkDamageEvent();
         checkBlockedDamageEvent();
         checkLifeEvents();
-        checkShieldStartAndRefresh();
-        checkShieldExpiryOnUpdate();
-        checkShieldExpiryBeforeDamage();
-        checkShieldExpiryBeforeNewShield();
-        checkClearShieldEvent();
         checkSlowStartRefreshAndExpiry();
         checkSlowGettersAreReadOnlyAtExpiry();
-        checkSlowBlockAndShieldClear();
+        checkSlowCanBeCleared();
         checkSlowEndsOnDeath();
         checkExistingEventsSnapshotSlowState();
         checkIgnoredChangesAreSilent();
@@ -131,21 +123,18 @@ public final class PlayerStatusEventTest {
         check(recorder.single().isAlive(), "Two lives left is alive");
     }
 
-    /** A hit the shield absorbs is announced as its own kind. */
+    /** A hit absorbed outside PlayerStatus is announced as its own kind. */
     private static void checkBlockedDamageEvent() {
         PlayerStatus status = new FakeClockStatus(3, 3);
-        status.activateShield();
 
         Recorder recorder = new Recorder();
         status.addListener(recorder);
 
-        check(!status.takeDamage(50), "The shield absorbs the hit");
+        status.announceDamageBlocked(50);
         checkKinds(recorder, "DAMAGE_BLOCKED");
         check(recorder.single().getLives() == 3, "No life was lost");
         check(recorder.single().getDamageAmount() == 50,
                 "The blocked event still carries the damage");
-        check(recorder.single().getShieldRemainingMillis() > 0,
-                "The shield is still up after absorbing");
     }
 
     /** A granted life is announced; one refused at the maximum is not. */
@@ -161,101 +150,6 @@ public final class PlayerStatusEventTest {
 
         recorder.clear();
         check(!status.gainLife(), "No life is granted at the maximum");
-        checkKinds(recorder, "");
-    }
-
-    /** The first shield starts, a second one refreshes. */
-    private static void checkShieldStartAndRefresh() {
-        FakeClockStatus status = new FakeClockStatus(3, 3);
-        Recorder recorder = new Recorder();
-        status.addListener(recorder);
-
-        status.activateShield();
-        checkKinds(recorder, "SHIELD_STARTED");
-        check(recorder.single().getShieldRemainingMillis()
-                == PlayerStatus.getShieldDuration(),
-                "A new shield is announced at its full duration");
-
-        recorder.clear();
-        status.advance(1000);
-        status.activateShield();
-        checkKinds(recorder, "SHIELD_REFRESHED");
-        check(recorder.single().getShieldRemainingMillis()
-                == PlayerStatus.getShieldDuration(),
-                "A refreshed shield is announced at its full duration");
-    }
-
-    /** The frame tick announces an expired shield exactly once. */
-    private static void checkShieldExpiryOnUpdate() {
-        FakeClockStatus status = new FakeClockStatus(3, 3);
-        status.activateShield();
-
-        Recorder recorder = new Recorder();
-        status.addListener(recorder);
-
-        // Still up on the last millisecond, so nothing is announced yet.
-        status.advance(PlayerStatus.getShieldDuration() - 1);
-        status.update();
-        checkKinds(recorder, "");
-
-        status.advance(1);
-        status.update();
-        checkKinds(recorder, "SHIELD_ENDED");
-        check(recorder.single().getShieldRemainingMillis() == 0,
-                "An ended shield reports no remaining time");
-
-        // Later frames do not repeat it.
-        recorder.clear();
-        status.update();
-        status.advance(5000);
-        status.update();
-        checkKinds(recorder, "");
-    }
-
-    /** The end of a shield is never announced after the hit that follows it. */
-    private static void checkShieldExpiryBeforeDamage() {
-        FakeClockStatus status = new FakeClockStatus(3, 3);
-        status.activateShield();
-
-        Recorder recorder = new Recorder();
-        status.addListener(recorder);
-
-        // No tick in between: the hit itself has to report the expiry first.
-        status.advance(PlayerStatus.getShieldDuration());
-        check(status.takeDamage(1), "The hit applies after expiry");
-        checkKinds(recorder, "SHIELD_ENDED,DAMAGE_TAKEN");
-    }
-
-    /** A shield taken after one expired reports the end before the start. */
-    private static void checkShieldExpiryBeforeNewShield() {
-        FakeClockStatus status = new FakeClockStatus(3, 3);
-        status.activateShield();
-
-        Recorder recorder = new Recorder();
-        status.addListener(recorder);
-
-        status.advance(PlayerStatus.getShieldDuration());
-        status.activateShield();
-        checkKinds(recorder, "SHIELD_ENDED,SHIELD_STARTED");
-    }
-
-    /** clearShield announces the end, but only when a shield was up. */
-    private static void checkClearShieldEvent() {
-        PlayerStatus status = new FakeClockStatus(3, 3);
-        Recorder recorder = new Recorder();
-        status.addListener(recorder);
-
-        status.clearShield();
-        checkKinds(recorder, "");
-
-        status.activateShield();
-        recorder.clear();
-        status.clearShield();
-        checkKinds(recorder, "SHIELD_ENDED");
-
-        // A second call has nothing left to end.
-        recorder.clear();
-        status.clearShield();
         checkKinds(recorder, "");
     }
 
@@ -275,9 +169,8 @@ public final class PlayerStatusEventTest {
                 && started.getSlowRemainingMillis()
                         == PlayerStatus.getSlowDuration(),
                 "SLOW_STARTED carries the active state and full duration");
-        check(started.getLives() == 3 && started.getMaxLives() == 3
-                && started.getShieldRemainingMillis() == 0,
-                "Slow events retain the existing life and shield snapshot");
+        check(started.getLives() == 3 && started.getMaxLives() == 3,
+                "Slow events retain the existing life snapshot");
 
         recorder.clear();
         status.advance(1000);
@@ -335,34 +228,27 @@ public final class PlayerStatusEventTest {
         checkKinds(recorder, "SLOW_ENDED");
     }
 
-    /** A shield blocks new slow events and clears an active slow once. */
-    private static void checkSlowBlockAndShieldClear() {
+    /** Clearing an active slow ends it once and restores normal movement. */
+    private static void checkSlowCanBeCleared() {
         FakeClockStatus status = new FakeClockStatus(3, 3);
         Recorder recorder = new Recorder();
         status.addListener(recorder);
         Ship ship = new Ship(100, 100);
 
-        status.activateShield();
-        recorder.clear();
-        check(status.applySlow(ship)
-                == PlayerStatus.SlowApplicationResult.BLOCKED_BY_SHIELD,
-                "The active shield blocks a new slow");
-        checkKinds(recorder, "");
-
-        status.clearShield();
         status.applySlow(ship);
         recorder.clear();
-        status.activateShield();
-        checkKinds(recorder, "SHIELD_STARTED");
-        recorder.clear();
-        status.update();
+        status.clearSlowDebuff();
         checkKinds(recorder, "SLOW_ENDED");
         check(!recorder.single().isSlowActive()
                 && recorder.single().getSlowRemainingMillis() == 0,
-                "Shield-cleared slow reports its ended state");
+                "A cleared slow reports its ended state");
+        int position = ship.getPositionX();
+        ship.moveRight();
+        check(ship.getPositionX() == position + ship.getBaseSpeed(),
+                "Clearing slow restores normal movement");
 
         recorder.clear();
-        status.update();
+        status.clearSlowDebuff();
         checkKinds(recorder, "");
     }
 
@@ -405,18 +291,6 @@ public final class PlayerStatusEventTest {
         checkKinds(recorder, "DAMAGE_TAKEN");
         checkSlowSnapshot(recorder.single(), 1500,
                 "DAMAGE_TAKEN retains the active slow snapshot");
-
-        recorder.clear();
-        status.activateShield();
-        checkKinds(recorder, "SHIELD_STARTED");
-        checkSlowSnapshot(recorder.single(), 0,
-                "SHIELD_STARTED snapshots slow as inactive while shielded");
-
-        recorder.clear();
-        status.update();
-        checkKinds(recorder, "SLOW_ENDED");
-        checkSlowSnapshot(recorder.single(), 0,
-                "SLOW_ENDED always snapshots inactive with zero time");
     }
 
     private static void checkSlowSnapshot(final PlayerStatusEvent event,
@@ -452,40 +326,40 @@ public final class PlayerStatusEventTest {
         Recorder recorder = new Recorder();
         status.addListener(recorder);
 
-        status.activateShield();
+        status.gainLife();
         PlayerStatusEvent event = recorder.single();
-        check(event.getType() == PlayerStatusEvent.Type.SHIELD_STARTED,
+        check(event.getType() == PlayerStatusEvent.Type.LIFE_GAINED,
                 "The kind is readable");
-        check(event.getLives() == 2, "Lives are carried");
+        check(event.getLives() == 3, "Lives are carried");
         check(event.getMaxLives() == 3, "Maximum lives are carried");
         check(event.getDamageAmount() == 0,
-                "A shield event carries no damage");
-        check(event.toString().contains("PlayerShieldStarted"),
+                "A life event carries no damage");
+        check(event.toString().contains("PlayerLifeGained"),
                 "The log line names the event");
-        check(event.toString().contains("2/3"),
+        check(event.toString().contains("3/3"),
                 "The log line carries the lives");
     }
 
     /** Registration rules: no duplicates, no nulls, removal works. */
     private static void checkListenerRegistration() {
-        PlayerStatus status = new FakeClockStatus(3, 3);
+        PlayerStatus status = new FakeClockStatus(2, 3);
         final Recorder recorder = new Recorder();
 
         status.addListener(null);
         status.addListener(recorder);
         status.addListener(recorder);
 
-        status.activateShield();
-        checkKinds(recorder, "SHIELD_STARTED");
+        status.gainLife();
+        checkKinds(recorder, "LIFE_GAINED");
 
         recorder.clear();
         status.removeListener(recorder);
-        status.clearShield();
+        status.takeDamage(1);
         checkKinds(recorder, "");
 
         // A listener that removes itself while being called must not break
         // the delivery that is under way.
-        final PlayerStatus selfRemoving = new FakeClockStatus(3, 3);
+        final PlayerStatus selfRemoving = new FakeClockStatus(2, 3);
         selfRemoving.addListener(new PlayerStatusListener() {
             @Override
             public void onPlayerStatusEvent(final PlayerStatusEvent event) {
@@ -493,8 +367,8 @@ public final class PlayerStatusEventTest {
                 recorder.onPlayerStatusEvent(event);
             }
         });
-        selfRemoving.activateShield();
-        selfRemoving.clearShield();
-        checkKinds(recorder, "SHIELD_STARTED");
+        selfRemoving.gainLife();
+        selfRemoving.takeDamage(1);
+        checkKinds(recorder, "LIFE_GAINED");
     }
 }

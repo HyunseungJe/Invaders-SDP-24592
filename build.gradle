@@ -121,8 +121,6 @@ def smokeTestClasses = [
     'entity.FormationMovementSpeedTest',
     'entity.FormationSmoothnessTest',
     'entity.PlayerStatusEventTest',
-    'entity.PlayerStatusShieldDurationTest',
-    'entity.PlayerStatusShieldTest',
     'entity.PlayerStatusSlowDebuffTest',
     'level.LevelModelTest',
     'records.GameplayIntegrationTest',
