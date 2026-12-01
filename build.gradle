@@ -34,7 +34,8 @@ spotless {
         endWithNewline()
     }
     format 'buildFiles', {
-        target '*.gradle', 'launcher/**/*.gradle', 'gradle.properties', '.editorconfig', '.gitattributes', '.run/*.run.xml'
+        target '*.gradle', 'launcher/*.gradle', 'launcher/packaging/*.gradle',
+                'gradle.properties', '.editorconfig', '.gitattributes', '.run/*.run.xml'
         trimTrailingWhitespace()
         endWithNewline()
     }
