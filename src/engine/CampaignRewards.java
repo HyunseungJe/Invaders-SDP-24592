@@ -22,6 +22,7 @@ final class CampaignRewards {
     private final Deque<DefeatedEnemyType> waitingDefeats = new ArrayDeque<DefeatedEnemyType>();
     private final Set<String> seenDefeats = new HashSet<String>();
     private String activeRunId;
+    private long runCreditsEarned;
     private SettlementResult lastResult = SettlementResult.SUCCESS;
 
     CampaignRewards(PlayerAssets assets, FileManager files) {
@@ -41,6 +42,7 @@ final class CampaignRewards {
         if (!runId.equals(activeRunId)) {
             activeRunId = runId;
             seenDefeats.clear();
+            runCreditsEarned = 0;
         }
     }
 
@@ -48,6 +50,14 @@ final class CampaignRewards {
         Objects.requireNonNull(events, "events");
         if (level < 1) throw new IllegalArgumentException("Campaign level must be positive.");
         return new StageSubscription(events, level);
+    }
+
+    /**
+     * Returns the Credits earned since the current run started: enemy rewards and
+     * stage clear bonuses, including any still waiting to be added to the balance.
+     */
+    long getRunCreditsEarned() {
+        return runCreditsEarned;
     }
 
     SettlementResult getLastResult() {
@@ -121,6 +131,7 @@ final class CampaignRewards {
             DefeatedEnemyType type = event.getEnemyType();
             if (rewards.getEnemyReward(type.name()) == 0
                     || !seenDefeats.add(event.getEventId())) return;
+            runCreditsEarned += rewards.getEnemyReward(type.name());
             if (!rewards.rewardEnemy(type.name())) {
                 waitingDefeats.addLast(type);
             }
@@ -139,7 +150,10 @@ final class CampaignRewards {
             events.unsubscribe(LevelCompletedEvent.class, this);
             events.unsubscribe(EnemyDefeatedEvent.class, defeatListener);
             // Apply the clear bonus after the game screen, including its end delay, has finished.
-            if (completedDifficulty != null) waitingCompletions.addLast(completedDifficulty);
+            if (completedDifficulty != null) {
+                waitingCompletions.addLast(completedDifficulty);
+                runCreditsEarned += rewards.getLevelReward(completedDifficulty);
+            }
             SettlementResult result = retryPendingRewards();
             if (result != SettlementResult.SUCCESS) {
                 Core.getLogger().warning("Campaign reward needs retry: " + result);

@@ -291,8 +291,10 @@ public final class Core {
                 + gameState.getLivesRemaining() + " lives remaining, "
                 + gameState.getBulletsShot() + " bullets shot and "
                 + gameState.getShipsDestroyed() + " ships destroyed.");
+        long creditsEarned = campaignRewards.getRunCreditsEarned();
+        LOGGER.info("Credits earned in this run: " + creditsEarned);
         currentScreen = new ScoreScreen(width, height, FPS, gameState,
-                recordsService.getCurrentRunUnlocks());
+                recordsService.getCurrentRunUnlocks(), creditsEarned);
         Destination nextDestination = frame.setScreen(currentScreen);
         LOGGER.info("Closing score screen.");
         return nextDestination;
