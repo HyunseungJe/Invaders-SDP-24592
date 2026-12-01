@@ -1,0 +1,167 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import org.gradle.process.ExecOperations
+
+interface NativePackagingServices {
+    @javax.inject.Inject
+    ExecOperations getExecOperations()
+}
+
+def nativeExec = objects.newInstance(NativePackagingServices).execOperations
+
+def host = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def platform = host.startsWith('windows') ? 'windows' : host.startsWith('mac') ? 'macos' : host.startsWith('linux') ? 'linux' : null
+def architecture = ['amd64': 'x64', 'x86_64': 'x64', 'aarch64': 'arm64', 'arm64': 'arm64'][System.getProperty('os.arch')]
+def appName = 'InvadersLauncher'
+def versionText = project.version.toString()
+def numericVersion = versionText =~ /^(\d+\.\d+\.\d+)(?:-.*)?$/
+def appVersion = numericVersion.matches() ? numericVersion.group(1) : '1.0.0'
+if (platform == 'macos' && numericVersion.matches()) {
+    // CFBundleVersion requires a positive major component; filenames retain the release version.
+    def components = appVersion.tokenize('.')
+    appVersion = "${components[0].toBigInteger() + 1}.${components[1]}.${components[2]}"
+}
+def suffix = platform == 'windows' ? 'zip' : platform == 'macos' ? 'dmg' : 'tar.gz'
+def artifactName = "space-invaders-launcher-${versionText}-${platform}-${architecture}.${suffix}"
+def jdk = file(System.getProperty('java.home'))
+def tool = { String name -> new File(jdk, "bin/${name}${platform == 'windows' ? '.exe' : ''}") }
+def runtime = layout.buildDirectory.dir('native/runtime')
+def input = layout.buildDirectory.dir('native/input')
+def images = layout.buildDirectory.dir('native/images')
+def appImage = images.map { it.dir(appName + (platform == 'macos' ? '.app' : '')) }
+def packages = layout.buildDirectory.dir('native/packages')
+def archive = packages.map { it.file(artifactName) }
+def distribution = layout.buildDirectory.file("distributions/${artifactName}")
+def modules = 'java.se,jdk.crypto.ec,jdk.unsupported,jdk.localedata'
+
+tasks.register('nativeRuntime', Exec) {
+    group = 'distribution'
+    description = 'Builds a Java 17 runtime that can also start the separate game JVM.'
+    inputs.file(new File(jdk, 'release'))
+    inputs.property('modules', modules)
+    outputs.dir(runtime)
+    doFirst {
+        if (JavaVersion.current() != JavaVersion.VERSION_17) {
+            throw new GradleException('Native packages require Gradle to run with JDK 17 (set JAVA_HOME).')
+        }
+        if (platform == null || architecture == null) {
+            throw new GradleException('Unsupported native operating system or architecture.')
+        }
+        delete(runtime)
+        // Keep bin/java: GameRunner starts the game in another JVM.
+        commandLine tool('jlink'), '--add-modules', modules, '--strip-debug', '--no-header-files',
+                '--no-man-pages', '--compress=2', '--output', runtime.get().asFile
+    }
+}
+
+tasks.register('stageNativeLauncher', Sync) {
+    dependsOn tasks.named('jar')
+    from(tasks.named('jar'))
+    from('packaging/README.txt')
+    into input
+}
+
+tasks.register('nativeImage', Exec) {
+    group = 'distribution'
+    description = 'Builds the native launcher application image for this OS and architecture.'
+    dependsOn tasks.named('nativeRuntime'), tasks.named('stageNativeLauncher')
+    inputs.dir(input)
+    inputs.dir(runtime)
+    inputs.file('packaging/windows-console.properties')
+    if (platform == 'windows') {
+        inputs.files('packaging/windows-utf8.manifest', 'packaging/windows-utf8.ps1')
+        inputs.property('manifestTool', providers.environmentVariable('MT_EXE').orElse('auto'))
+    }
+    inputs.property('version', versionText)
+    outputs.dir(images)
+    doFirst {
+        delete(images)
+        def arguments = [tool('jpackage'), '--type', 'app-image', '--name', appName,
+                         '--app-version', appVersion, '--vendor', 'HanCode',
+                         '--description', 'Space Invaders update launcher',
+                         '--input', input.get().asFile, '--main-jar', 'space-invaders-launcher.jar',
+                         '--runtime-image', runtime.get().asFile, '--dest', images.get().asFile,
+                         '--java-options', '-Dfile.encoding=UTF-8']
+        if (platform == 'windows') {
+            arguments += ['--add-launcher', "${appName}-console=" + file('packaging/windows-console.properties')]
+        } else if (platform == 'macos') {
+            arguments += ['--mac-package-identifier', 'org.hancode.invaders.launcher', '--mac-package-name', 'Invaders']
+        }
+        commandLine arguments
+    }
+    doLast {
+        if (platform == 'windows') {
+            nativeExec.exec {
+                commandLine 'powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                        '-File', file('packaging/windows-utf8.ps1'), '-ImageDir', appImage.get().asFile
+            }.assertNormalExitValue()
+        }
+    }
+}
+
+if (platform == 'windows') {
+    tasks.register('nativeArchive', Zip) {
+        dependsOn tasks.named('nativeImage')
+        from(images)
+        destinationDirectory = packages
+        archiveFileName = artifactName
+    }
+} else {
+    tasks.register('nativeArchive', Exec) {
+        dependsOn tasks.named('nativeImage')
+        inputs.dir(images)
+        inputs.property('version', versionText)
+        outputs.file(archive)
+        doFirst {
+            delete(packages)
+            packages.get().asFile.mkdirs()
+            if (platform == 'macos') {
+                commandLine tool('jpackage'), '--type', 'dmg', '--name', appName,
+                        '--app-version', appVersion, '--app-image', appImage.get().asFile,
+                        '--dest', packages.get().asFile
+            } else {
+                // tar preserves runtime symlinks and executable permissions.
+                commandLine 'tar', '-czf', archive.get().asFile, '-C', images.get().asFile, appName
+            }
+        }
+        doLast {
+            if (platform == 'macos') {
+                Files.move(new File(packages.get().asFile, "${appName}-${appVersion}.dmg").toPath(),
+                        archive.get().asFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+}
+
+tasks.register('nativePackage', Sync) {
+    group = 'distribution'
+    description = 'Creates the platform launcher archive and its SHA-256 file.'
+    dependsOn tasks.named('nativeArchive')
+    from(archive)
+    into layout.buildDirectory.dir('distributions')
+    doLast { rootProject.writeDistributionChecksum(distribution.get().asFile) }
+}
+
+sourceSets {
+    packagingTest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    packagingTestImplementation.extendsFrom implementation
+    packagingTestRuntimeOnly.extendsFrom runtimeOnly
+}
+
+tasks.register('nativeSmokeTest', JavaExec) {
+    group = 'verification'
+    description = 'Extracts the native package and checks CLI, cached game launch and the bundled JVM.'
+    dependsOn tasks.named('nativePackage'), tasks.named('packagingTestClasses'), ':jar'
+    classpath = sourceSets.packagingTest.runtimeClasspath
+    mainClass = 'launcher.NativePackageSmoke'
+    workingDir = rootProject.projectDir
+    doFirst {
+        args = [rootProject.relativePath(distribution.get().asFile),
+                rootProject.relativePath(rootProject.tasks.named('jar').get().archiveFile.get().asFile)]
+    }
+}

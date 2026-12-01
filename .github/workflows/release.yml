@@ -66,8 +66,16 @@ jobs:
         if: runner.os != 'Windows'
         run: sh ./gradlew --no-daemon --console=plain clean check
 
+  native:
+    name: Native launcher
+    needs: [validate, verify]
+    uses: ./.github/workflows/package-native.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
+      upload_packages: true
+
   package:
-    name: Package release ZIP
+    name: Package common release assets
     needs: [validate, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -80,36 +88,41 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
-      - name: Build ZIP after checks
+      - name: Build common assets after checks
         shell: bash
         env:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          sh ./gradlew --no-daemon --console=plain distZip "-PreleaseVersion=$RELEASE_VERSION"
-          mkdir -p build/release
-          cp "build/distributions/space-invaders-${RELEASE_VERSION}.zip" build/release/
-          cp launcher/build/libs/space-invaders-launcher.jar build/release/
-      - name: Keep release archive
+          sh ./gradlew --no-daemon --console=plain releaseAssets "-PreleaseVersion=$RELEASE_VERSION"
+      - name: Keep common release assets
         uses: actions/upload-artifact@v7
         with:
-          name: release-zip
-          path: build/release/*
+          name: release-common
+          path: build/release/common/*
           if-no-files-found: error
           retention-days: 7
 
   publish:
     name: Publish GitHub Release
-    needs: [validate, package]
+    needs: [validate, package, native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: release-zip
+          name: release-common
           path: release
-      - name: Publish verified archive and checksum
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-package-*
+          merge-multiple: true
+          path: release
+      - name: Publish verified assets and checksums
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -118,15 +131,10 @@ jobs:
           RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          archive="release/space-invaders-${RELEASE_VERSION}.zip"
-          launcher="release/space-invaders-launcher.jar"
-          test -s "$archive"
-          test -s "$launcher"
-          (cd release && sha256sum "space-invaders-${RELEASE_VERSION}.zip" > "space-invaders-${RELEASE_VERSION}.zip.sha256")
-          (cd release && sha256sum space-invaders-launcher.jar > space-invaders-launcher.jar.sha256)
+          bash launcher/packaging/verify-assets.sh "$RELEASE_VERSION" release
           release_flags=()
           if [[ "$RELEASE_TAG" == *-rc* ]]; then
             release_flags+=(--prerelease)
           fi
-          gh release create "$RELEASE_TAG" "$archive" "$archive.sha256" "$launcher" "$launcher.sha256" \
+          gh release create "$RELEASE_TAG" release/* \
             --verify-tag --generate-notes --title "$RELEASE_TAG" "${release_flags[@]}"

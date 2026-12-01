@@ -27,11 +27,11 @@ final class Transfer {
 
     void download(URI uri, Path target, long expectedSize, Consumer<String> status) throws IOException {
         if (expectedSize < 1 || expectedSize > MAX_ARCHIVE) {
-            throw new IOException("The release ZIP has an unsupported size.");
+            throw new IOException("The release download has an unsupported size.");
         }
         try (OutputStream output = Files.newOutputStream(target)) {
             long received = copy(uri, output, expectedSize, status);
-            if (received != expectedSize) throw new IOException("The ZIP download was incomplete.");
+            if (received != expectedSize) throw new IOException("The update download was incomplete.");
         }
     }
 

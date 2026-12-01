@@ -73,6 +73,119 @@ class LauncherTest {
 
     private Updater.Result refresh() throws IOException { return updater().refresh(false, false, ignored -> { }); }
 
+    @Test void directJarUpdatesTakePriorityAndPreserveSavesAndOfflinePlay() throws Exception {
+        publish("1.0.0");
+        var old = refresh().installed();
+        Path saves = installation.directory.resolve("saves");
+        Files.createDirectories(saves);
+        Files.writeString(saves.resolve("scores"), "saved-score\n");
+        Files.writeString(saves.resolve("player_assets.properties"), "credits=123\n");
+        publishJar("2.0.0");
+        requests.clear();
+
+        var updated = refresh().installed();
+        assertEquals("2.0.0", updated.version());
+        assertArrayEquals(responses.get("/download/space-invaders-2.0.0.jar"), Files.readAllBytes(updated.jar()));
+        assertEquals(old, installation.previous().orElseThrow());
+        assertEquals(updated, refresh().installed());
+        assertEquals(1, requests.get("/download/space-invaders-2.0.0.jar"));
+        assertFalse(requests.containsKey("/download/space-invaders-2.0.0.zip"));
+        assertEquals("saved-score\n", Files.readString(saves.resolve("scores")));
+        assertEquals("credits=123\n", Files.readString(saves.resolve("player_assets.properties")));
+        responses.clear();
+        requests.clear();
+        assertEquals(updated, updater().refresh(true, false, ignored -> { }).installed());
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test void directJarCanBootstrapWithoutZipAssetsAndRepairItsCache() throws Exception {
+        JsonObject release = publishJar("1.0.0");
+        release.getAsJsonArray("assets").remove(0);
+        release.getAsJsonArray("assets").remove(0);
+        setLatest(release);
+        var installed = refresh().installed();
+        assertTrue(installation.previous().isEmpty());
+        Files.writeString(installed.jar(), "damaged cache");
+        assertEquals(installed, refresh().installed());
+        assertEquals(installed.sha256(), Installation.digest(installed.jar()));
+        assertEquals(2, requests.get("/download/space-invaders-1.0.0.jar"));
+    }
+
+    @Test void incompleteDirectJarMetadataCannotFallBackToZip() throws Exception {
+        publish("1.0.0");
+        var old = refresh().installed();
+        for (int missing : new int[] { 2, 3 }) {
+            JsonObject release = publishJar("2.0.0");
+            release.getAsJsonArray("assets").remove(missing);
+            setLatest(release);
+            requests.clear();
+            var result = refresh();
+            assertEquals(old, result.installed());
+            assertTrue(result.warning().contains("missing"), result.warning());
+            assertFalse(requests.containsKey("/download/space-invaders-2.0.0.zip"));
+            assertFalse(requests.containsKey("/download/space-invaders-2.0.0.jar"));
+        }
+    }
+
+    @Test void duplicateDirectJarAssetsCannotActivateAnUpdate() throws Exception {
+        publish("1.0.0");
+        var old = refresh().installed();
+        for (int duplicate : new int[] { 2, 3 }) {
+            JsonObject release = publishJar("2.0.0");
+            release.getAsJsonArray("assets").add(release.getAsJsonArray("assets").get(duplicate).deepCopy());
+            setLatest(release);
+            assertEquals(old, refresh().installed());
+            assertEquals(old, installation.current().orElseThrow());
+        }
+    }
+
+    @Test void failedDirectJarDownloadsNeverRetryTheLegacyZip() throws Exception {
+        publish("1.0.0");
+        var old = refresh().installed();
+        for (String failure : List.of("hash", "filename", "truncated", "missing", "invalid", "oversize")) {
+            JsonObject release = publishJar("2.0.0");
+            String path = "/download/space-invaders-2.0.0.jar";
+            switch (failure) {
+                case "hash" -> responses.put(path + ".sha256",
+                        ("0".repeat(64) + "  space-invaders-2.0.0.jar\n").getBytes(StandardCharsets.UTF_8));
+                case "filename" -> responses.put(path + ".sha256",
+                        ("0".repeat(64) + "  another-game.jar\n").getBytes(StandardCharsets.UTF_8));
+                case "truncated" -> responses.put(path, new byte[] { 1 });
+                case "missing" -> responses.remove(path);
+                case "invalid" -> {
+                    release.getAsJsonArray("assets").remove(3);
+                    release.getAsJsonArray("assets").remove(2);
+                    addJarAssets(release, "2.0.0", new byte[] { 1, 2, 3 });
+                }
+                case "oversize" -> release.getAsJsonArray("assets").get(2).getAsJsonObject()
+                        .addProperty("size", Transfer.MAX_ARCHIVE + 1);
+                default -> throw new AssertionError(failure);
+            }
+            setLatest(release);
+            requests.clear();
+            var result = refresh();
+            assertEquals(old, result.installed(), failure);
+            assertNotNull(result.warning(), failure);
+            assertEquals(old, installation.current().orElseThrow(), failure);
+            assertFalse(requests.containsKey("/download/space-invaders-2.0.0.zip"), failure);
+            try (var files = Files.list(installation.directory)) {
+                assertTrue(files.noneMatch(file -> file.toString().endsWith(".part")), failure);
+            }
+        }
+    }
+
+    @Test void prereleaseChannelAcceptsDirectJarsWithoutDowngrading() throws Exception {
+        publishJar("1.0.0");
+        assertEquals("1.0.0", refresh().installed().version());
+        JsonObject rc = publishJar("2.0.0-rc1");
+        JsonArray list = new JsonArray();
+        list.add(rc);
+        responses.put("/repos/test/game/releases?per_page=100&page=1", list.toString().getBytes(StandardCharsets.UTF_8));
+        assertEquals("2.0.0-rc1", updater().refresh(false, true, ignored -> { }).installed().version());
+        publishJar("1.0.0");
+        assertEquals("2.0.0-rc1", refresh().installed().version());
+    }
+
     @Test void installsAnUpdateAndDoesNotDownloadItAgain() throws Exception {
         publish("1.0.0");
         Updater.Result first = refresh();
@@ -525,6 +638,23 @@ class LauncherTest {
         JsonObject release = release(version, zip(version, gameJar(version), Map.of()));
         setLatest(release);
         return release;
+    }
+
+    private JsonObject publishJar(String version) throws Exception {
+        JsonObject release = publish(version);
+        addJarAssets(release, version, gameJar("direct-" + version));
+        setLatest(release);
+        return release;
+    }
+
+    private void addJarAssets(JsonObject release, String version, byte[] jar) throws Exception {
+        String name = "space-invaders-" + version + ".jar";
+        byte[] checksum = (HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(jar))
+                + "  " + name + "\n").getBytes(StandardCharsets.UTF_8);
+        responses.put("/download/" + name, jar);
+        responses.put("/download/" + name + ".sha256", checksum);
+        release.getAsJsonArray("assets").add(asset(name, jar.length));
+        release.getAsJsonArray("assets").add(asset(name + ".sha256", checksum.length));
     }
 
     private void setLatest(JsonObject release) {

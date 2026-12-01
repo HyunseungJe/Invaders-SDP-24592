@@ -11,7 +11,7 @@ import java.util.Optional;
 
 final class GitHubReleases {
     record Asset(String name, URI url, long size) { }
-    record Release(ReleaseVersion version, Asset zip, Asset checksum) { }
+    record Release(ReleaseVersion version, Asset game, Asset checksum, boolean jar) { }
 
     private final Transfer transfer;
     private final URI releases;
@@ -73,25 +73,25 @@ final class GitHubReleases {
 
     private static Release decode(JsonObject json) throws IOException {
         ReleaseVersion version = version(json);
-        String name = "space-invaders-" + version.value() + ".zip";
-        Asset zip = null;
-        Asset checksum = null;
+        String prefix = "space-invaders-" + version.value();
+        java.util.Map<String, Asset> assets = new java.util.HashMap<>();
         for (JsonElement entry : json.getAsJsonArray("assets")) {
             JsonObject asset = entry.getAsJsonObject();
             String assetName = asset.get("name").getAsString();
-            if (assetName.equals(name) || assetName.equals(name + ".sha256")) {
+            if (assetName.equals(prefix + ".jar") || assetName.equals(prefix + ".jar.sha256")
+                    || assetName.equals(prefix + ".zip") || assetName.equals(prefix + ".zip.sha256")) {
                 Asset parsed = new Asset(assetName, URI.create(asset.get("browser_download_url").getAsString()),
                         asset.get("size").getAsLong());
-                if (assetName.equals(name)) {
-                    if (zip != null) throw new IOException("Duplicate release ZIP.");
-                    zip = parsed;
-                } else {
-                    if (checksum != null) throw new IOException("Duplicate release checksum.");
-                    checksum = parsed;
-                }
+                if (assets.putIfAbsent(assetName, parsed) != null) throw new IOException("Duplicate release asset: " + assetName);
             }
         }
-        if (zip == null || checksum == null) throw new IOException("The release ZIP or SHA-256 checksum is missing.");
-        return new Release(version, zip, checksum);
+        // Only releases without any direct-JAR assets use the legacy ZIP contract.
+        boolean jar = assets.containsKey(prefix + ".jar") || assets.containsKey(prefix + ".jar.sha256");
+        String name = prefix + (jar ? ".jar" : ".zip");
+        Asset game = assets.get(name);
+        Asset checksum = assets.get(name + ".sha256");
+        if (game == null || checksum == null) throw new IOException("The release "
+                + (jar ? "JAR" : "ZIP") + " or SHA-256 checksum is missing.");
+        return new Release(version, game, checksum, jar);
     }
 }

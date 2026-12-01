@@ -87,21 +87,23 @@ final class Updater {
     private Installation.Installed download(GitHubReleases.Release release, Consumer<String> status) throws IOException {
         String checksumText = transfer.text(release.checksum().url(), 8192).strip();
         Matcher checksum = Pattern.compile("([a-fA-F0-9]{64})[ \\t]+\\*?"
-                + Pattern.quote(release.zip().name())).matcher(checksumText);
+                + Pattern.quote(release.game().name())).matcher(checksumText);
         if (!checksum.matches()) throw new IOException("The release checksum file is invalid.");
-        Path zip = Files.createTempFile(installation.directory, "download-", ".zip.part");
-        Path game = Files.createTempFile(installation.directory, "game-", ".jar.part");
+        Path download = Files.createTempFile(installation.directory, "download-", ".part");
+        Path game = null;
         try {
-            transfer.download(release.zip().url(), zip, release.zip().size(), status);
+            transfer.download(release.game().url(), download, release.game().size(), status);
             status.accept("Verifying the update...");
-            if (!Installation.digest(zip).equalsIgnoreCase(checksum.group(1))) {
-                throw new IOException("The ZIP checksum does not match. The installed game has been kept.");
+            if (!Installation.digest(download).equalsIgnoreCase(checksum.group(1))) {
+                throw new IOException("The update checksum does not match. The installed game has been kept.");
             }
-            extractGame(zip, game, release.version().value());
+            if (release.jar()) return installation.install(download, release.version().value());
+            game = Files.createTempFile(installation.directory, "game-", ".jar.part");
+            extractGame(download, game, release.version().value());
             return installation.install(game, release.version().value());
         } finally {
-            Files.deleteIfExists(zip);
-            Files.deleteIfExists(game);
+            Files.deleteIfExists(download);
+            if (game != null) Files.deleteIfExists(game);
         }
     }
 

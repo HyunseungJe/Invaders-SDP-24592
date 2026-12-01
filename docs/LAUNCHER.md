@@ -1,6 +1,6 @@
 # Launcher
 
-The Java 17 launcher runs independently of the game. Release distributions check the configured GitHub repository for a newer release, download the release ZIP and its SHA-256 file, and install only the game JAR. Main build ZIPs select their bundled commit without checking for releases. The game starts in a separate JVM when you press **Play**. The launcher stays open until the game closes.
+The Java 17 launcher runs independently of the game. Release distributions check the configured GitHub repository for a newer release and download the game JAR with its SHA-256 file. Older releases without JAR assets use the release ZIP. Main build ZIPs select their bundled commit without checking for releases. The game starts in a separate JVM when you press **Play**. The launcher stays open until the game closes.
 
 ## Installation
 
@@ -13,7 +13,20 @@ Download and extract `space-invaders-VERSION.zip`. It includes a playable game e
 | Linux | Run `sh launch.sh` |
 | Any supported platform | `java -jar space-invaders-launcher.jar` |
 
-Java 17 or newer is required. Run the Java command from the extracted folder. The scripts switch to that folder before launching, which also avoids Java 17's Windows command-line limitation for some non-ASCII absolute paths. Relative `--data-dir` paths supplied to a script are resolved from the extracted folder. If macOS blocks a downloaded command script, use `sh launch.sh` from Terminal. These are portable Java distributions, not signed native installers or bundled Java runtimes.
+Java 17 or newer is required for this full ZIP. Run the Java command from the extracted folder. The scripts switch to that folder before launching, which also avoids Java 17's Windows command-line limitation for some non-ASCII absolute paths. Relative `--data-dir` paths supplied to a script are resolved from the extracted folder. If macOS blocks a downloaded command script, use `sh launch.sh` from Terminal.
+
+Native launcher packages include Java and install the game on their first online run:
+
+| Platform | Asset | Start |
+| --- | --- | --- |
+| Windows 10 1903+ / Windows 11 x64 | `space-invaders-launcher-VERSION-windows-x64.zip` | Extract, then open `InvadersLauncher/InvadersLauncher.exe` |
+| macOS Apple Silicon | `space-invaders-launcher-VERSION-macos-arm64.dmg` | Copy `InvadersLauncher.app` to Applications, then open it |
+| macOS Intel | `space-invaders-launcher-VERSION-macos-x64.dmg` | Copy `InvadersLauncher.app` to Applications, then open it |
+| Linux x64 | `space-invaders-launcher-VERSION-linux-x64.tar.gz` | Extract with `tar -xzf`, then run `InvadersLauncher/bin/InvadersLauncher` |
+
+These packages are unsigned; macOS packages are not notarized. Linux packages are built on Ubuntu 22.04 and need a compatible desktop environment. Each package includes a Java 17 runtime used by both the launcher and its separate game process. A system Java installation is unnecessary. To update the launcher or its runtime, download a new native package; the existing data directory and saves are reused. The first installation needs internet access, while later starts can use the cached game offline. Native packages from a main build also follow the release channel; use the full main ZIP to play that exact commit offline.
+
+On Windows, choose installation and game-data paths without emoji or other supplementary Unicode characters. Java 17's JAR loader can fail with `Error decoding percent encoded characters` for those paths; this also affects standalone JAR launches. Native Windows packages support Korean, Chinese and other basic-plane Unicode characters without changing the system locale.
 
 You can instead download only `space-invaders-launcher.jar`; on its first online run it installs the latest game from GitHub Releases. With no release and no bundled/cached game, it shows an error instead of launching an incomplete installation. The default repository is `ogaji/Invaders-SDP-24592`.
 
@@ -40,11 +53,11 @@ The default repository subfolder is `ogaji-invaders-sdp-24592`. It contains:
 
 Records, achievements, and Java Preferences retain the game's existing per-user locations. The launcher does not delete or replace them. Existing scores/purchases from direct `bin/space-invaders` launches are not imported automatically: with both applications closed, copy `scores` and `player_assets.properties` from the old `lib/` folder into the launcher's `saves/` folder if needed. Keep a copy of the originals.
 
-A ZIP is staged in the installation folder, size-limited, checked against its SHA-256 file, and inspected for the expected executable game JAR. Archive paths are never extracted into user directories. The game JAR is validated and copied into a version directory before an atomic pointer change activates it. The installation must be on a filesystem supporting atomic file moves. A failed release download, missing asset, invalid checksum, or invalid game archive keeps the previous installation available. A damaged cache file can be replaced atomically from a verified bundle or download, including when no previous version exists. Recovery keeps the same data directory and saves. Release startup can also fall back to the previous installed version. An installation lock prevents two launchers from using the same folder simultaneously.
+The download is staged in the installation folder, size-limited, and checked against its SHA-256 file. Direct JARs are preferred. ZIP fallback is allowed only when a release has neither a game JAR nor its checksum; an incomplete JAR asset pair or a failed JAR download is an update failure. Legacy ZIPs are inspected for the expected executable game JAR, and archive paths are never extracted into user directories. The game JAR is validated and copied into a version directory before an atomic pointer change activates it. The installation must be on a filesystem supporting atomic file moves. A failed release download, missing asset, invalid checksum, or invalid game archive keeps the previous installation available. A damaged cache file can be replaced atomically from a verified bundle or download, including when no previous version exists. Recovery keeps the same data directory and saves. Release startup can also fall back to the previous installed version. An installation lock prevents two launchers from using the same folder simultaneously.
 
 Checksums detect incomplete or changed downloads; they are not an independent signature if the release account itself is compromised. Only the designated release maintainers should publish assets. HTTPS is required for production downloads.
 
-Game updates do not overwrite the running launcher. To update the launcher itself, download a new launcher JAR or ZIP and reopen it; it reuses the existing per-user installation and saves. Release updates only install higher numbered versions, so publish a new version rather than replacing assets under an existing tag.
+Game updates do not overwrite the running launcher or bundled runtime. Download a new launcher JAR, full ZIP, or native package and reopen it to update them. Release updates only install higher numbered versions, so publish a new version rather than replacing assets under an existing tag.
 
 ## Command-line use
 
@@ -59,10 +72,16 @@ java -jar space-invaders-launcher.jar --repository OWNER/REPO
 
 `--check-only` prints the update result without opening a window or launching a game. Exit code zero means a playable installation is available, including an offline fallback; warnings explain unsuccessful update checks. `--play` checks for updates, runs the game, waits for it to close, and returns its exit code. `--offline` skips network access. CLI pre-release selection is explicit; only the UI persists the checkbox preference. A custom repository uses its own cache and never imports the default repository's bundled game.
 
+Native launchers accept the same arguments. On Windows use `InvadersLauncher-console.exe` for terminal output. On macOS use `InvadersLauncher.app/Contents/MacOS/InvadersLauncher`; on Linux use `InvadersLauncher/bin/InvadersLauncher`.
+
 ## Release contract
 
-For tag `v1.2.3`, publish `space-invaders-1.2.3.zip` and `space-invaders-1.2.3.zip.sha256`. The checksum file uses `sha256sum` format and names that exact ZIP. The game must be at `space-invaders-1.2.3/lib/space-invaders-1.2.3.jar`, with `Main-Class: engine.Core` and all game resources/dependencies inside it. Other JARs under `lib/` are rejected to avoid launching an incomplete classpath. The release workflow produces this layout and also publishes the independent launcher JAR with its checksum.
+For tag `v1.2.3`, publish `space-invaders-1.2.3.jar` and `space-invaders-1.2.3.jar.sha256`. The checksum file uses `sha256sum` format and names that exact JAR. The JAR must have `Main-Class: engine.Core` and contain all game resources and dependencies. Duplicate matching assets or an incomplete JAR/checksum pair are rejected.
+
+Also retain `space-invaders-1.2.3.zip` and its checksum for older launchers and offline installation. The game must be at `space-invaders-1.2.3/lib/space-invaders-1.2.3.jar`. Other JARs under `lib/` are rejected to avoid launching an incomplete classpath. The release workflow produces the JAR, full ZIP, standalone launcher JAR, and four native packages with a checksum for each. See [Releasing](RELEASING.md) for the complete asset list.
 
 ## Verification
 
-Run `:launcher:test` for local HTTP fixture tests covering installation, newer versions, stable/RC selection, pagination, no downgrade, main bundle selection, offline bootstrap, checksums, truncation, invalid archives, path traversal, cache recovery with and without a previous version, locking, Unicode/spaced paths, and real child-JVM execution. Subprocess tests also run the packaged standalone launcher without an external library folder and verify CLI failure messages, exit codes, and lock release. CI runs these checks on Windows, Linux, and macOS with Java 17, then extracts the actual game ZIP and boots the platform's launch script with `--offline --check-only`. The game still needs the manual play/sound/persistence checks described in [Releasing](RELEASING.md).
+Run `:launcher:test` for local HTTP fixture tests covering direct JAR preference, legacy ZIP fallback, installation, newer versions, stable/RC selection, pagination, no downgrade, main bundle selection, offline bootstrap, checksums, truncation, invalid archives, path traversal, cache recovery with and without a previous version, locking, Unicode/spaced paths, and real child-JVM execution. Subprocess tests also run the packaged standalone launcher without an external library folder and verify CLI failure messages, exit codes, and lock release. CI runs these checks on Windows, Linux, and macOS with Java 17, then extracts the actual game ZIP and boots the platform's launch script with `--offline --check-only`.
+
+Run `:launcher:nativeSmokeTest` with JDK 17 to build and extract the host's native package into a path containing spaces, Korean, Chinese and Hebrew characters. It verifies its checksum, starts the packaged executable with system Java removed from `PATH` and `JAVA_HOME`, passes an absolute Unicode data path, checks first-install errors and a real game JAR, then runs a fixture game in the bundled child JVM. The fixture checks fonts, image and audio encoding, TLS and EC providers, working directories, saved files, and lock release. Native CI runs this test for each package target. The real game still needs the manual play/sound/persistence checks described in [Releasing](RELEASING.md).

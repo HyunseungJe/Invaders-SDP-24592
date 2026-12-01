@@ -34,7 +34,7 @@ spotless {
         endWithNewline()
     }
     format 'buildFiles', {
-        target '*.gradle', 'launcher/*.gradle', 'gradle.properties', '.editorconfig', '.gitattributes', '.run/*.run.xml'
+        target '*.gradle', 'launcher/**/*.gradle', 'gradle.properties', '.editorconfig', '.gitattributes', '.run/*.run.xml'
         trimTrailingWhitespace()
         endWithNewline()
     }
@@ -252,6 +252,8 @@ distributions {
         }
     }
 }
+
+apply from: 'launcher/packaging/common.gradle'
 
 tasks.named('wrapper', Wrapper) {
     gradleVersion = '9.8.2'

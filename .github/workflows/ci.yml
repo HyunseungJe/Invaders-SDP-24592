@@ -10,6 +10,15 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+      - id: version
+        shell: bash
+        run: echo "value=main-${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build (${{ matrix.os }}, Java 17)
     runs-on: ${{ matrix.os }}
@@ -64,10 +73,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  native:
+    name: Native launcher
+    needs: [version, build]
+    uses: ./.github/workflows/package-native.yml
+    with:
+      version: ${{ needs.version.outputs.value }}
+      upload_packages: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
   deliver:
-    name: Package main build
+    name: Deliver main build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [version, build, native]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -79,18 +96,27 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
-      - name: Build ZIP after checks
-        id: package
+      - name: Build common assets after checks
         shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.value }}
         run: |
           set -euo pipefail
-          version="main-${GITHUB_SHA:0:12}"
-          sh ./gradlew --no-daemon --console=plain distZip "-PreleaseVersion=$version"
-          echo "archive=build/distributions/space-invaders-${version}.zip" >> "$GITHUB_OUTPUT"
+          sh ./gradlew --no-daemon --console=plain releaseAssets "-PreleaseVersion=$BUILD_VERSION"
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-package-*
+          merge-multiple: true
+          path: build/release/common
+      - name: Verify the complete asset set
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ needs.version.outputs.value }}
+        run: bash launcher/packaging/verify-assets.sh "$BUILD_VERSION" build/release/common
       - name: Upload playable build
         uses: actions/upload-artifact@v7
         with:
           name: main-${{ github.sha }}
-          path: ${{ steps.package.outputs.archive }}
+          path: build/release/common/*
           if-no-files-found: error
           retention-days: 7

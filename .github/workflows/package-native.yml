@@ -1,0 +1,71 @@
+name: Package native launchers
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      upload_packages:
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: ubuntu-22.04
+            target: linux-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Package and verify (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: .\gradlew.bat --no-daemon --console=plain :launcher:nativeSmokeTest "-PreleaseVersion=$env:BUILD_VERSION"
+      - name: Package and verify (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: sh ./gradlew --no-daemon --console=plain :launcher:nativeSmokeTest "-PreleaseVersion=$BUILD_VERSION"
+      - name: Stage verified package
+        if: inputs.upload_packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-package-${{ matrix.target }}
+          path: launcher/build/distributions/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Keep native smoke logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-smoke-${{ matrix.target }}
+          path: |
+            launcher/build/native-smoke/**/process-*.log
+            launcher/build/native-smoke/**/data/game.log
+          if-no-files-found: ignore
+          retention-days: 7

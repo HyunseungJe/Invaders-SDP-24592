@@ -47,3 +47,5 @@ tasks.named('test', Test) {
     systemProperty 'launcher.test.version', project.version.toString()
     testLogging { events 'failed'; exceptionFormat = 'full' }
 }
+
+apply from: 'packaging/native.gradle'

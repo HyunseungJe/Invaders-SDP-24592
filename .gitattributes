@@ -7,6 +7,7 @@ gradlew.bat text eol=crlf
 launcher/scripts/*.sh text eol=lf
 launcher/scripts/*.command text eol=lf
 launcher/scripts/*.bat text eol=crlf
+launcher/packaging/*.sh text eol=lf
 .editorconfig text eol=lf
 .run/*.run.xml text eol=lf
 gradle.properties text eol=lf

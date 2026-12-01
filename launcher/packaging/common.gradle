@@ -1,0 +1,34 @@
+if (!project.version.toString().matches('[A-Za-z0-9][A-Za-z0-9._-]{0,99}')) {
+    throw new GradleException('Release versions must be safe filenames of at most 100 characters.')
+}
+
+ext.writeDistributionChecksum = { File archive ->
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    archive.withInputStream { stream ->
+        byte[] buffer = new byte[64 * 1024]
+        int count
+        while ((count = stream.read(buffer)) != -1) digest.update(buffer, 0, count)
+    }
+    new File(archive.parentFile, archive.name + '.sha256').setText(
+            "${digest.digest().encodeHex()}  ${archive.name}\n", 'UTF-8')
+}
+
+tasks.register('releaseAssets', Sync) {
+    group = 'distribution'
+    description = 'Stages the common game ZIP, game JAR and launcher JAR with SHA-256 files.'
+    dependsOn tasks.named('distZip'), tasks.named('jar'), ':launcher:jar'
+    from(tasks.named('distZip'))
+    from(tasks.named('jar'))
+    from(project(':launcher').layout.buildDirectory.file('libs/space-invaders-launcher.jar'))
+    into layout.buildDirectory.dir('release/common')
+    doFirst {
+        if (!configurations.runtimeClasspath.isEmpty()) {
+            throw new GradleException('Bundle runtime dependencies into the game JAR before publishing it independently.')
+        }
+    }
+    doLast {
+        destinationDir.listFiles().findAll { !it.name.endsWith('.sha256') }.each {
+            writeDistributionChecksum(it)
+        }
+    }
+}
