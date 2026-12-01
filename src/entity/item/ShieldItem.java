@@ -4,6 +4,7 @@ import engine.Core;
 import engine.DrawManager.SpriteType;
 import entity.Ship;
 import audio.AudioManager;
+import java.awt.Color;
 
 /**
  * Item qui octroie un bouclier d'energie temporaire (15 secondes).
@@ -17,8 +18,9 @@ public class ShieldItem extends Item {
     private static final int ITEM_HEIGHT = 8;
 
     public ShieldItem(final int positionX, final int positionY) {
-        // On utilise temporairement un sprite existant pour l'affichage
-        super(positionX, positionY, ITEM_WIDTH, ITEM_HEIGHT, SpriteType.EnemyShipSpecial);
+        super(positionX, positionY, ITEM_WIDTH, ITEM_HEIGHT,
+                SpriteType.EnergyShield);
+        setColor(Color.CYAN);
     }
 
     @Override

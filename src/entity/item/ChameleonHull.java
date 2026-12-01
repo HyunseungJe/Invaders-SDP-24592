@@ -39,7 +39,7 @@ public final class ChameleonHull extends Item {
     private final long appearanceTime = System.nanoTime();
 
     public ChameleonHull(final int positionX, final int positionY) {
-        super(positionX, positionY, 26, 26, SpriteType.Ship);
+        super(positionX, positionY, 26, 26, SpriteType.ChameleonHull);
         setColor(COLORS[0]);
     }
 

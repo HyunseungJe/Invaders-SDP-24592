@@ -24,7 +24,8 @@ import records.RecordsService;
 import entity.Entity;
 import entity.Grenade;
 import entity.GrenadeFragment;
-import entity.item.AnnihilatorItem;
+import entity.item.ClusterGrenadeItem;
+import entity.item.Item;
 import item.ItemSlots;
 import entity.Ship;
 import entity.Bullet;
@@ -101,6 +102,16 @@ public final class DrawManager {
         EnemyShipSpecial,
         /** Hyperfire falling power-up. */
         Hyperfire,
+        /** Energy Shield item. */
+        EnergyShield,
+        /** Twin Cannon item. */
+        TwinCannon,
+        /** Orbital Annihilator item. */
+        OrbitalAnnihilator,
+        /** Chameleon Hull item. */
+        ChameleonHull,
+        /** Cluster Grenade item. */
+        ClusterGrenade,
         /** Destroyed enemy ship. */
         Explosion,
         /** Falling hazard. */
@@ -140,10 +151,9 @@ public final class DrawManager {
             fileManager.loadSprite(spriteMap);
             logger.info("Finished loading the sprites.");
 
-            // Hyperfire lightning bolt sprite (8 x 12 pixels), built in code
-            // because it is not part of the graphics file.
-            boolean[][] hyperfireSprite = new boolean[8][12];
-            String[] lightning = {
+            // Item sprites are registered after loading the sequential legacy
+            // graphics resource so its existing sprite data stays aligned.
+            spriteMap.put(SpriteType.Hyperfire, createSprite(
                     "....##..",
                     "...###..",
                     "...##...",
@@ -155,12 +165,44 @@ public final class DrawManager {
                     "..##....",
                     "..##....",
                     ".##.....",
-                    ".#......"
-            };
-            for (int y = 0; y < lightning.length; y++)
-                for (int x = 0; x < lightning[y].length(); x++)
-                    hyperfireSprite[x][y] = lightning[y].charAt(x) == '#';
-            spriteMap.put(SpriteType.Hyperfire, hyperfireSprite);
+                    ".#......"));
+            spriteMap.put(SpriteType.EnergyShield, createSprite(
+                    "0000001000000",
+                    "0000111110000",
+                    "0001100011000",
+                    "0011000001100",
+                    "0011000001100",
+                    "0001100011000",
+                    "0000111110000",
+                    "0000011000000"));
+            spriteMap.put(SpriteType.TwinCannon, createSprite(
+                    "0000100010000",
+                    "0000100010000",
+                    "0000100010000",
+                    "0000100010000",
+                    "0000100010000",
+                    "0011111111100",
+                    "0111111111110",
+                    "0011111111100"));
+            spriteMap.put(SpriteType.OrbitalAnnihilator, createSprite(
+                    "0001000",
+                    "0011100",
+                    "0111110",
+                    "1101011",
+                    "1111111",
+                    "0111110",
+                    "0011100",
+                    "0001000",
+                    "0001000",
+                    "0011100",
+                    "0111110",
+                    "0011100",
+                    "0001000",
+                    "0001000"));
+            spriteMap.put(SpriteType.ChameleonHull,
+                    ChameleonHull.getStarSprite());
+            spriteMap.put(SpriteType.ClusterGrenade,
+                    ClusterGrenadeItem.getSprite());
 
             // Font loading.
             fontRegular = fileManager.loadFont(14f);
@@ -185,6 +227,15 @@ public final class DrawManager {
         return instance;
     }
 
+    private static boolean[][] createSprite(final String... rows) {
+        boolean[][] sprite = new boolean[rows[0].length()][rows.length];
+        for (int y = 0; y < rows.length; y++)
+            for (int x = 0; x < rows[y].length(); x++)
+                sprite[x][y] = rows[y].charAt(x) == '1'
+                        || rows[y].charAt(x) == '#';
+        return sprite;
+    }
+
     /**
      * Sets the frame to draw the image on.
      *
@@ -207,16 +258,12 @@ public final class DrawManager {
      */
     public void drawEntity(final Entity entity, final int positionX,
             final int positionY) {
-        if (entity instanceof AnnihilatorItem) {
-            drawFallingLaser(entity, positionX, positionY);
+        if (entity instanceof Item) {
+            drawItemSprite((Item) entity, positionX, positionY, 2);
             return;
         }
 
         boolean[][] image = spriteMap.get(entity.getSpriteType());
-
-        if (entity instanceof ChameleonHull) {
-            image = ChameleonHull.getStarSprite();
-        }
 
         if (entity instanceof Ship
                 && entity.getSpriteType() == SpriteType.Ship) {
@@ -246,6 +293,17 @@ public final class DrawManager {
                 if (image[i][j])
                     backBufferGraphics.drawRect(positionX + i * 2, positionY
                             + j * 2, 1, 1);
+    }
+
+    void drawItemSprite(final Item item, final int positionX,
+            final int positionY, final int pixelScale) {
+        boolean[][] image = spriteMap.get(item.getSpriteType());
+        backBufferGraphics.setColor(item.getColor());
+        for (int x = 0; x < image.length; x++)
+            for (int y = 0; y < image[x].length; y++)
+                if (image[x][y])
+                    backBufferGraphics.fillRect(positionX + x * pixelScale,
+                            positionY + y * pixelScale, pixelScale, pixelScale);
     }
 
     /**
@@ -740,48 +798,6 @@ public final class DrawManager {
     }
 
     /**
-     * Draws the Orbital Annihilator item as a short laser bolt that falls:
-     * the tail fades out at the top, and a bright pointed head blinks at the
-     * front (bottom).
-     *
-     * @param entity
-     *                  Item to be drawn.
-     * @param positionX
-     *                  Coordinates for the left side of the item.
-     * @param positionY
-     *                  Coordinates for the upper side of the item.
-     */
-    private void drawFallingLaser(final Entity entity, final int positionX,
-            final int positionY) {
-        int w = entity.getWidth();
-        int h = entity.getHeight();
-        boolean blink = (System.currentTimeMillis() / 150) % 2 == 0;
-
-        // Body: red beam with a white core, more opaque towards the head.
-        int slices = h / 2;
-        for (int i = 0; i < slices; i++) {
-            int y = positionY + i * 2;
-            int alpha = 60 + (int) (195.0 * i / slices);
-
-            backBufferGraphics.setColor(new Color(255, 0, 0, alpha / 3));
-            backBufferGraphics.fillRect(positionX, y, w, 2);
-
-            backBufferGraphics.setColor(new Color(255, 0, 0, alpha));
-            backBufferGraphics.fillRect(positionX + 3, y, w - 6, 2);
-
-            backBufferGraphics.setColor(new Color(255, 255, 255, alpha));
-            backBufferGraphics.fillRect(positionX + w / 2 - 1, y, 2, 2);
-        }
-
-        // Head: bright triangle pointing down, blinking.
-        int headTop = positionY + h - 8;
-        int[] xs = { positionX + 1, positionX + w - 1, positionX + w / 2 };
-        int[] ys = { headTop, headTop, positionY + h };
-        backBufferGraphics.setColor(blink ? Color.WHITE : Color.YELLOW);
-        backBufferGraphics.fillPolygon(xs, ys, 3);
-    }
-
-    /**
      * Draws the Cluster Grenade item with its pixel-art sprite, so that
      * players recognize it when it falls.
      *
@@ -789,7 +805,7 @@ public final class DrawManager {
      * @param y Coordinate for the upper side of the item.
      */
     public void drawGrenadeItem(final int x, final int y) {
-        gameplayHudRenderer.drawGrenadeItem(x, y);
+        drawEntity(new ClusterGrenadeItem(x, y), x, y);
     }
 
     /**

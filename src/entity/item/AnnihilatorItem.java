@@ -1,6 +1,7 @@
 package entity.item;
 
 import engine.DrawManager.SpriteType;
+import java.awt.Color;
 
 public class AnnihilatorItem extends Item {
 
@@ -9,7 +10,8 @@ public class AnnihilatorItem extends Item {
 
     public AnnihilatorItem(final int positionX, final int positionY) {
         super(positionX, positionY, ITEM_WIDTH, ITEM_HEIGHT,
-            SpriteType.Explosion);
+            SpriteType.OrbitalAnnihilator);
+        setColor(Color.RED);
     }
 
     @Override

@@ -1,7 +1,6 @@
 package entity.item;
 
 import engine.DrawManager.SpriteType;
-import engine.DrawManager;
 
 /**
  * Cluster Grenade item.
@@ -40,15 +39,8 @@ public class ClusterGrenadeItem extends Item {
      * Creates a Cluster Grenade item at the given position.
      */
     public ClusterGrenadeItem(final int positionX, final int positionY) {
-        // The sprite type is not used: ItemManager draws this item with
-        // DrawManager.drawGrenadeItem (its pixel-art sprite).
         super(positionX, positionY, ITEM_WIDTH, ITEM_HEIGHT,
-                SpriteType.Explosion);
-    }
-
-    @Override
-    public void draw(final DrawManager drawManager) {
-        drawManager.drawGrenadeItem(this.positionX, this.positionY);
+                SpriteType.ClusterGrenade);
     }
 
     @Override
