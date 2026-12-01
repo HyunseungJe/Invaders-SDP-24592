@@ -81,7 +81,7 @@ class CustomFormationTest {
         EnemyShip killed = formation.iterator().next();
         formation.destroy(killed);
         formation.update();
-        assertEquals(36, field(formation, "movementSpeed")); // floor((2/3)^2 * 60) + 10
+        assertEquals(49, field(formation, "movementSpeed")); // round(70 / (1 + 1.25 * (1/3)))
     }
 
     @Test

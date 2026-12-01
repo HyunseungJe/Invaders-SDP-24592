@@ -47,6 +47,12 @@ public class EnemyShipFormation implements Iterable<EnemyShip> {
     private static final int DESCENT_DISTANCE = 20;
     /** Minimum speed allowed. */
     private static final int MINIMUM_SPEED = 10;
+    /**
+     * Maximum speed-up multiplier as the formation is thinned out, keeping
+     * end-of-stage acceleration gradual instead of spiking on the last few
+     * enemies.
+     */
+    private static final double MAX_SPEED_MULTIPLIER = 2.25;
     /** Horizontal step of the wave movement, on the opening stage. */
     private static final int WAVE_X_SPEED = 2;
     /** Maximum vertical amplitude of the wave. */
@@ -126,6 +132,8 @@ public class EnemyShipFormation implements Iterable<EnemyShip> {
     private Direction previousDirection;
     /** Interval between movements, in frames. */
     private int movementInterval;
+    /** Fractional pixel remainder carried between movement steps. */
+    private double stepRemainder = 0.0;
     /** Total width of the formation. */
     private int width;
     /** Total height of the formation. */
@@ -294,13 +302,13 @@ private int getBulletSpeed() {
      * @return Movement to apply on the X and Y axes.
      */
     private int[] moveWaveBounce() {
+        final int step = consumeScaledStep(WAVE_X_SPEED);
         int minX = SIDE_MARGIN;
         int maxX = screen.getWidth() - SIDE_MARGIN - this.width;
         int minY = this.waveBaseY;
         int maxY = screen.getHeight() - BOTTOM_MARGIN - this.height;
 
-        int nextX = this.positionX
-                + scaledStep(WAVE_X_SPEED) * this.waveDirection;
+        int nextX = this.positionX + step * this.waveDirection;
         if (nextX >= maxX) {
             nextX = maxX;
             this.waveDirection = -1;
@@ -310,14 +318,14 @@ private int getBulletSpeed() {
         }
 
         this.wavePhase += WAVE_PHASE_PER_PIXEL
-                * Math.abs(nextX - this.positionX);
+            * Math.abs(nextX - this.positionX);
 
         int amplitude = Math.min(WAVE_AMPLITUDE,
-                Math.max(0, (maxY - minY) / 2));
+            Math.max(0, (maxY - minY) / 2));
         int centerY = Math.max(minY,
-                Math.min(this.waveBaseY + amplitude, maxY - amplitude));
+            Math.min(this.waveBaseY + amplitude, maxY - amplitude));
         int nextY = centerY
-                + (int) Math.round(amplitude * Math.sin(this.wavePhase));
+            + (int) Math.round(amplitude * Math.sin(this.wavePhase));
         nextY = Math.max(minY, Math.min(nextY, maxY));
 
         // cleanUp() re-anchors positionY to the topmost surviving ship, so a
@@ -325,7 +333,6 @@ private int getBulletSpeed() {
         // limit the next frame drags every ship back in one move, which the
         // player sees as a jump. The diagonal pattern already moves at most
         // one step towards its target; the wave does the same here.
-        int step = scaledStep(WAVE_X_SPEED);
         int movementY = nextY - this.positionY;
         if (movementY > step)
             movementY = step;
@@ -351,25 +358,81 @@ private int getBulletSpeed() {
      * @return Step length in pixels.
      */
     private int diagonalStep() {
-        return scaledStep(DIAGONAL_SPEED);
+        return consumeScaledStep(DIAGONAL_SPEED);
+    }
+
+    /** Base step length of the active movement pattern on the opening stage. */
+    private int patternBaseStep() {
+        if (this.movementPattern == MovementPattern.DIAGONAL_BOUNCE)
+            return DIAGONAL_SPEED;
+        if (this.movementPattern == MovementPattern.WAVE_BOUNCE)
+            return WAVE_X_SPEED;
+        return X_SPEED;
+    }
+
+    /** Fraction of the initial formation that has been defeated, in [0, 1]. */
+    private double currentDefeatedProportion() {
+        if (this.initialShipCount <= 0)
+            return 0.0;
+        double remainingProportion = (double) this.shipCount
+            / this.initialShipCount;
+        return Math.max(0.0, Math.min(1.0, 1.0 - remainingProportion));
     }
 
     /**
-     * Scales a step by the formation's current pace. Every pattern moves
-     * every {@link #STEP_INTERVAL} frames so it stays smooth, and the step
-     * is what carries the stage setting and the speed-up as enemies are
-     * defeated: it is {@code baseStep} for a full formation on the opening
-     * stage, longer when the stage is harder or the formation is thinner,
-     * and capped by {@link #MAX_STEP}.
+     * Integer starting step for a full formation, matching the original
+     * {@code baseStep * REFERENCE_SPEED / (baseSpeed + MINIMUM_SPEED)} scaling
+     * so every stage preserves its existing full-formation pace.
      *
      * @param baseStep
      *            Step, in pixels, of a full formation on the opening stage.
-     * @return Step length in pixels.
+     * @return Starting step length in pixels.
      */
-    private int scaledStep(final int baseStep) {
-        int scaled = baseStep * REFERENCE_SPEED
-                / Math.max(1, this.movementSpeed);
-        return Math.max(1, Math.min(MAX_STEP, scaled));
+    private int initialStep(final int baseStep) {
+        int initialSpeed = Math.max(1, this.baseSpeed + MINIMUM_SPEED);
+        return Math.max(1,
+            Math.min(MAX_STEP, baseStep * REFERENCE_SPEED / initialSpeed));
+    }
+
+    /**
+     * Exact fractional step for the current stage setting and defeated share.
+     * Starts from the stage's preserved integer {@link #initialStep(int)} and
+     * linearly interpolates to the capped final step so fast stages keep
+     * accelerating across the whole wave without altering the starting pace.
+     *
+     * @param baseStep
+     *            Step, in pixels, of a full formation on the opening stage.
+     * @return Continuous step length in pixels.
+     */
+    private double exactScaledStep(final int baseStep) {
+        int startStep = initialStep(baseStep);
+        double finalStep = Math.min(MAX_STEP,
+            startStep * MAX_SPEED_MULTIPLIER);
+        return startStep
+            + (finalStep - startStep) * currentDefeatedProportion();
+    }
+
+    /**
+     * Advances the sub-pixel step accumulator and returns the integer pixel
+     * step for this movement tick, avoiding abrupt integer rounding jumps
+     * between adjacent enemy counts.
+     *
+     * @param baseStep
+     *            Step, in pixels, of a full formation on the opening stage.
+     * @return Step length in pixels, bounded to [1, MAX_STEP].
+     */
+    private int consumeScaledStep(final int baseStep) {
+        double exactStep = exactScaledStep(baseStep);
+        double total = this.stepRemainder + exactStep;
+        int step = (int) Math.floor(total + 1e-9);
+        if (step > MAX_STEP) {
+            step = MAX_STEP;
+            this.stepRemainder = 0.0;
+        } else {
+            step = Math.max(1, step);
+            this.stepRemainder = Math.max(0.0, total - step);
+        }
+        return step;
     }
 
     /**
@@ -496,9 +559,9 @@ private int getBulletSpeed() {
      * Updates the position of the ships.
      */
     public final void update() {
-        if(this.shootingCooldown == null) {
+        if (this.shootingCooldown == null) {
             this.shootingCooldown = Core.getVariableCooldown(shootingInterval,
-                    shootingVariance);
+                shootingVariance);
             this.shootingCooldown.reset();
         }
 
@@ -510,20 +573,20 @@ private int getBulletSpeed() {
 
         int movementX = 0;
         int movementY = 0;
-        double remainingProportion = (double) this.shipCount
-                / this.initialShipCount;
-        this.movementSpeed = (int) (Math.pow(remainingProportion, 2)
-                * this.baseSpeed);
-        this.movementSpeed += MINIMUM_SPEED;
+        int baseStep = patternBaseStep();
+        int initialSpeed = Math.max(1, this.baseSpeed + MINIMUM_SPEED);
+        int startStep = initialStep(baseStep);
+        double exactStep = exactScaledStep(baseStep);
+        this.movementSpeed = Math.max(1,
+            (int) Math.round(initialSpeed * (startStep / exactStep)));
 
         movementInterval++;
 
         // Every pattern steps at the same short interval, which keeps the
         // movement smooth. movementSpeed is not thrown away with the long
-        // delay it used to set: scaledStep() reads it and lengthens the
-        // step instead, so the stage setting and the speed-up as enemies
-        // are defeated reach each pattern through the distance covered per
-        // step rather than through the pause between steps.
+        // delay it used to set: consumeScaledStep() carries the stage setting
+        // and the speed-up as enemies are defeated through the distance
+        // covered per step rather than through the pause between steps.
         final int movementDelay = STEP_INTERVAL;
 
         if (movementInterval >= movementDelay) {
@@ -539,55 +602,55 @@ private int getBulletSpeed() {
                 movementY = diagonalMovement[1];
             } else {
 
-            boolean isAtBottom = positionY
+                boolean isAtBottom = positionY
                     + this.height > screen.getHeight() - BOTTOM_MARGIN;
-            boolean isAtRightSide = positionX
+                boolean isAtRightSide = positionX
                     + this.width >= screen.getWidth() - SIDE_MARGIN;
-            boolean isAtLeftSide = positionX <= SIDE_MARGIN;
-            boolean isAtHorizontalAltitude = positionY % DESCENT_DISTANCE == 0;
+                boolean isAtLeftSide = positionX <= SIDE_MARGIN;
+                boolean isAtHorizontalAltitude = positionY % DESCENT_DISTANCE == 0;
 
-            if (currentDirection == Direction.DOWN) {
-                if (isAtHorizontalAltitude)
-                    if (previousDirection == Direction.RIGHT) {
-                        currentDirection = Direction.LEFT;
-                        this.logger.info("Formation now moving left 1");
-                    } else {
-                        currentDirection = Direction.RIGHT;
-                        this.logger.info("Formation now moving right 2");
-                    }
-            } else if (currentDirection == Direction.LEFT) {
-                if (isAtLeftSide)
-                    if (!isAtBottom) {
-                        previousDirection = currentDirection;
-                        currentDirection = Direction.DOWN;
-                        this.logger.info("Formation now moving down 3");
-                    } else {
-                        currentDirection = Direction.RIGHT;
-                        this.logger.info("Formation now moving right 4");
-                    }
-            } else {
-                if (isAtRightSide)
-                    if (!isAtBottom) {
-                        previousDirection = currentDirection;
-                        currentDirection = Direction.DOWN;
-                        this.logger.info("Formation now moving down 5");
-                    } else {
-                        currentDirection = Direction.LEFT;
-                        this.logger.info("Formation now moving left 6");
-                    }
-            }
+                if (currentDirection == Direction.DOWN) {
+                    if (isAtHorizontalAltitude)
+                        if (previousDirection == Direction.RIGHT) {
+                            currentDirection = Direction.LEFT;
+                            this.logger.info("Formation now moving left 1");
+                        } else {
+                            currentDirection = Direction.RIGHT;
+                            this.logger.info("Formation now moving right 2");
+                        }
+                } else if (currentDirection == Direction.LEFT) {
+                    if (isAtLeftSide)
+                        if (!isAtBottom) {
+                            previousDirection = currentDirection;
+                            currentDirection = Direction.DOWN;
+                            this.logger.info("Formation now moving down 3");
+                        } else {
+                            currentDirection = Direction.RIGHT;
+                            this.logger.info("Formation now moving right 4");
+                        }
+                } else {
+                    if (isAtRightSide)
+                        if (!isAtBottom) {
+                            previousDirection = currentDirection;
+                            currentDirection = Direction.DOWN;
+                            this.logger.info("Formation now moving down 5");
+                        } else {
+                            currentDirection = Direction.LEFT;
+                            this.logger.info("Formation now moving left 6");
+                        }
+                }
 
-            // The step is cut short rather than overshooting a side or a
-            // descent altitude, so the formation lands exactly on them.
-            if (currentDirection == Direction.RIGHT)
-                movementX = Math.min(scaledStep(X_SPEED), Math.max(1,
+                // The step is cut short rather than overshooting a side or a
+                // descent altitude, so the formation lands exactly on them.
+                if (currentDirection == Direction.RIGHT)
+                    movementX = Math.min(consumeScaledStep(X_SPEED), Math.max(1,
                         screen.getWidth() - SIDE_MARGIN
-                                - (positionX + this.width)));
-            else if (currentDirection == Direction.LEFT)
-                movementX = -Math.min(scaledStep(X_SPEED),
+                            - (positionX + this.width)));
+                else if (currentDirection == Direction.LEFT)
+                    movementX = -Math.min(consumeScaledStep(X_SPEED),
                         Math.max(1, positionX - SIDE_MARGIN));
-            else
-                movementY = Math.min(scaledStep(Y_SPEED), DESCENT_DISTANCE
+                else
+                    movementY = Math.min(consumeScaledStep(Y_SPEED), DESCENT_DISTANCE
                         - floorMod(positionY, DESCENT_DISTANCE));
             }
 
@@ -602,8 +665,8 @@ private int getBulletSpeed() {
                     if (ship != null && ship.isDestroyed()) {
                         destroyed.add(ship);
                         this.logger.info("Removed enemy "
-                                + column.indexOf(ship) + " from column "
-                                + this.enemyShips.indexOf(column));
+                            + column.indexOf(ship) + " from column "
+                            + this.enemyShips.indexOf(column));
                     }
                 }
                 column.removeAll(destroyed);
