@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 
 /** Bounded downloads with connect/read timeouts, including redirect validation. */
 final class Transfer {
@@ -21,21 +22,29 @@ final class Transfer {
 
     String text(URI uri, int maximum) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        copy(uri, output, maximum, ignored -> { });
+        copy(uri, output, maximum, ignored -> { }, ignored -> { });
         return output.toString(StandardCharsets.UTF_8);
     }
 
     void download(URI uri, Path target, long expectedSize, Consumer<String> status) throws IOException {
+        download(uri, target, expectedSize, status, ignored -> { });
+    }
+
+    void download(URI uri, Path target, long expectedSize, Consumer<String> status,
+            LongConsumer progress) throws IOException {
         if (expectedSize < 1 || expectedSize > MAX_ARCHIVE) {
             throw new IOException("The release download has an unsupported size.");
         }
         try (OutputStream output = Files.newOutputStream(target)) {
-            long received = copy(uri, output, expectedSize, status);
+            progress.accept(0);
+            long received = copy(uri, output, expectedSize, status, progress);
             if (received != expectedSize) throw new IOException("The update download was incomplete.");
+            progress.accept(received);
         }
     }
 
-    private long copy(URI uri, OutputStream output, long maximum, Consumer<String> status) throws IOException {
+    private long copy(URI uri, OutputStream output, long maximum, Consumer<String> status,
+            LongConsumer progress) throws IOException {
         HttpURLConnection connection = open(uri);
         try (InputStream input = connection.getInputStream()) {
             if (connection.getContentLengthLong() > maximum) throw new IOException("Download is too large.");
@@ -52,6 +61,7 @@ final class Transfer {
                 output.write(buffer, 0, count);
                 if (total >= nextProgress) {
                     status.accept("Downloading update: " + total / (1024 * 1024) + " MiB");
+                    progress.accept(total);
                     nextProgress = total + 1024 * 1024;
                 }
             }

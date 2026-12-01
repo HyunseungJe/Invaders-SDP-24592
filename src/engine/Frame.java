@@ -6,6 +6,7 @@ import javax.swing.JFrame;
 
 import screen.Screen;
 import screen.Destination;
+import vfx.GameIcon;
 
 /**
  * Implements a frame to show screens on.
@@ -35,6 +36,8 @@ public class Frame extends JFrame {
         setSize(width, height);
         setResizable(false);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setTitle("Invaders");
+        GameIcon.applyTo(this);
 
         setLocationRelativeTo(null);
         setVisible(true);
@@ -42,7 +45,6 @@ public class Frame extends JFrame {
         Insets insets = getInsets();
         this.width = width - insets.left - insets.right;
         this.height = height - insets.top + insets.bottom;
-        setTitle("Invaders");
 
         addKeyListener(Core.getInputManager());
         getContentPane().addMouseListener(Core.getInputManager());

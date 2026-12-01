@@ -24,6 +24,8 @@ tasks.named('processResources') {
     filesMatching('launcher.properties') {
         expand(gameVersion: project.version.toString())
     }
+    from(rootProject.file('res/font.ttf')) { into 'launcher/theme' }
+    from(rootProject.file('res/font-license')) { into 'META-INF/licenses/space-invaders-font' }
 }
 
 tasks.named('jar', Jar) {

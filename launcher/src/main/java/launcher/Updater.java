@@ -30,10 +30,17 @@ final class Updater {
     }
 
     Result refresh(boolean offline, boolean prereleases, Consumer<String> status) throws IOException {
+        return refresh(offline, prereleases, status, ignored -> { });
+    }
+
+    Result refresh(boolean offline, boolean prereleases, Consumer<String> status,
+            Consumer<UpdateProgress> progress) throws IOException {
+        progress.accept(UpdateProgress.activity(UpdateProgress.Stage.VERIFYING, null));
         // Main artifacts identify a commit to verify, not a release channel to update from.
         if (bundledJar != null && Files.isRegularFile(bundledJar)
                 && bundledVersion != null && bundledVersion.startsWith("main-")) {
             status.accept("Preparing the bundled main build...");
+            progress.accept(UpdateProgress.activity(UpdateProgress.Stage.INSTALLING, bundledVersion));
             Installation.Installed bundled = installation.cache(bundledJar, bundledVersion);
             return new Result(bundled, "Ready to play the bundled main build", null);
         }
@@ -49,6 +56,7 @@ final class Updater {
         }
         if (bundledJar != null && Files.isRegularFile(bundledJar) && newer(bundledVersion, installed)) {
             status.accept("Preparing the bundled game...");
+            progress.accept(UpdateProgress.activity(UpdateProgress.Stage.INSTALLING, bundledVersion));
             try { installed = installation.install(bundledJar, bundledVersion); }
             catch (IOException e) { warning = e.getMessage(); }
         }
@@ -57,6 +65,7 @@ final class Updater {
             return new Result(installed, "Ready to play offline", warning);
         }
         status.accept("Checking GitHub Releases...");
+        progress.accept(UpdateProgress.activity(UpdateProgress.Stage.CHECKING, null));
         try {
             Optional<GitHubReleases.Release> latest = releases.latest(prereleases);
             if (latest.isEmpty()) {
@@ -68,7 +77,7 @@ final class Updater {
                 return new Result(installed, "Ready to play — no newer release", warning);
             }
             status.accept("Downloading version " + release.version().value() + "...");
-            installed = download(release, status);
+            installed = download(release, status, progress);
             return new Result(installed, "Updated to " + installed.version(), null);
         } catch (IOException e) {
             if (installed == null) throw e;
@@ -84,7 +93,10 @@ final class Updater {
         return current.isEmpty() || next.get().compareTo(current.get()) > 0;
     }
 
-    private Installation.Installed download(GitHubReleases.Release release, Consumer<String> status) throws IOException {
+    private Installation.Installed download(GitHubReleases.Release release, Consumer<String> status,
+            Consumer<UpdateProgress> progress) throws IOException {
+        String version = release.version().value();
+        progress.accept(new UpdateProgress(UpdateProgress.Stage.DOWNLOADING, version, 0, release.game().size()));
         String checksumText = transfer.text(release.checksum().url(), 8192).strip();
         Matcher checksum = Pattern.compile("([a-fA-F0-9]{64})[ \\t]+\\*?"
                 + Pattern.quote(release.game().name())).matcher(checksumText);
@@ -92,15 +104,22 @@ final class Updater {
         Path download = Files.createTempFile(installation.directory, "download-", ".part");
         Path game = null;
         try {
-            transfer.download(release.game().url(), download, release.game().size(), status);
+            transfer.download(release.game().url(), download, release.game().size(), status,
+                    received -> progress.accept(new UpdateProgress(UpdateProgress.Stage.DOWNLOADING,
+                            version, received, release.game().size())));
             status.accept("Verifying the update...");
+            progress.accept(UpdateProgress.activity(UpdateProgress.Stage.VERIFYING, version));
             if (!Installation.digest(download).equalsIgnoreCase(checksum.group(1))) {
                 throw new IOException("The update checksum does not match. The installed game has been kept.");
             }
-            if (release.jar()) return installation.install(download, release.version().value());
+            if (release.jar()) {
+                progress.accept(UpdateProgress.activity(UpdateProgress.Stage.INSTALLING, version));
+                return installation.install(download, version);
+            }
             game = Files.createTempFile(installation.directory, "game-", ".jar.part");
             extractGame(download, game, release.version().value());
-            return installation.install(game, release.version().value());
+            progress.accept(UpdateProgress.activity(UpdateProgress.Stage.INSTALLING, version));
+            return installation.install(game, version);
         } finally {
             Files.deleteIfExists(download);
             if (game != null) Files.deleteIfExists(game);

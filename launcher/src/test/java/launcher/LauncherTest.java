@@ -73,6 +73,62 @@ class LauncherTest {
 
     private Updater.Result refresh() throws IOException { return updater().refresh(false, false, ignored -> { }); }
 
+    @Test void updateProgressReportsTransferVerificationAndInstallationInOrder() throws Exception {
+        publishJar("2.0.0");
+        List<UpdateProgress> events = new ArrayList<>();
+        var result = updater().refresh(false, false, ignored -> { }, events::add);
+        assertEquals("2.0.0", result.installed().version());
+        assertEquals(UpdateProgress.Stage.VERIFYING, events.get(0).stage());
+        int checking = -1;
+        int downloading = -1;
+        int verifying = -1;
+        int installing = -1;
+        long previousBytes = -1;
+        for (int i = 0; i < events.size(); i++) {
+            UpdateProgress event = events.get(i);
+            switch (event.stage()) {
+                case CHECKING -> checking = i;
+                case DOWNLOADING -> {
+                    if (downloading < 0) downloading = i;
+                    assertTrue(event.received() >= previousBytes);
+                    assertEquals(responses.get("/download/space-invaders-2.0.0.jar").length, event.total());
+                    previousBytes = event.received();
+                }
+                case VERIFYING -> { if (downloading >= 0) verifying = i; }
+                case INSTALLING -> installing = i;
+            }
+        }
+        assertTrue(checking >= 0 && downloading > checking && verifying > downloading && installing > verifying);
+        assertEquals(responses.get("/download/space-invaders-2.0.0.jar").length, previousBytes);
+        assertEquals(100, events.get(verifying - 1).percent());
+    }
+
+    @Test void byteProgressIncludesIntermediateAndFinalDownloadSizes() throws Exception {
+        byte[] bytes = new byte[2 * 1024 * 1024 + 137];
+        responses.put("/progress", bytes);
+        List<Long> progress = new ArrayList<>();
+        Path target = temporary.resolve("progress.bin");
+        transfer.download(api.resolve("progress"), target, bytes.length, ignored -> { }, progress::add);
+        assertEquals(0L, progress.get(0));
+        assertEquals((long) bytes.length, progress.get(progress.size() - 1));
+        assertTrue(progress.stream().anyMatch(size -> size > 0 && size < bytes.length));
+        assertArrayEquals(bytes, Files.readAllBytes(target));
+        for (int i = 1; i < progress.size(); i++) assertTrue(progress.get(i) >= progress.get(i - 1));
+    }
+
+    @Test void invalidUpdateNeverReportsInstallationAndKeepsVerifiedFallback() throws Exception {
+        publishJar("1.0.0");
+        var installed = refresh().installed();
+        publishJar("2.0.0");
+        responses.put("/download/space-invaders-2.0.0.jar.sha256",
+                ("0".repeat(64) + "  space-invaders-2.0.0.jar\n").getBytes(StandardCharsets.UTF_8));
+        List<UpdateProgress> events = new ArrayList<>();
+        var result = updater().refresh(false, false, ignored -> { }, events::add);
+        assertEquals(installed, result.installed());
+        assertNotNull(result.warning());
+        assertTrue(events.stream().noneMatch(event -> event.stage() == UpdateProgress.Stage.INSTALLING));
+    }
+
     @Test void directJarUpdatesTakePriorityAndPreserveSavesAndOfflinePlay() throws Exception {
         publish("1.0.0");
         var old = refresh().installed();

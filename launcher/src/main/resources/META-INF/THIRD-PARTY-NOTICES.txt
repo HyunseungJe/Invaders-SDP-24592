@@ -5,3 +5,11 @@ https://github.com/google/gson
 Distributed under the Apache License, Version 2.0.
 The complete license is in META-INF/licenses/gson-LICENSE.txt.
 Gson bytecode is included without modification.
+
+Space Invaders font
+Copyright (C) 2010 kylemaoin
+https://fontstruct.com/fontstructions/show/282751/space_invaders_9
+
+Distributed under Creative Commons Attribution-ShareAlike 3.0.
+The license and original readme are in META-INF/licenses/space-invaders-font/.
+The font data is unchanged; font.ttf is the filename used by the game.

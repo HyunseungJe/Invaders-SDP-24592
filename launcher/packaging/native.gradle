@@ -28,6 +28,9 @@ def tool = { String name -> new File(jdk, "bin/${name}${platform == 'windows' ? 
 def runtime = layout.buildDirectory.dir('native/runtime')
 def input = layout.buildDirectory.dir('native/input')
 def images = layout.buildDirectory.dir('native/images')
+def icons = layout.buildDirectory.dir('native/icons')
+def iconExtension = platform == 'windows' ? 'ico' : platform == 'macos' ? 'icns' : 'png'
+def nativeIcon = icons.map { it.file("launcher.${iconExtension}") }
 def appImage = images.map { it.dir(appName + (platform == 'macos' ? '.app' : '')) }
 def packages = layout.buildDirectory.dir('native/packages')
 def archive = packages.map { it.file(artifactName) }
@@ -64,9 +67,10 @@ tasks.register('stageNativeLauncher', Sync) {
 tasks.register('nativeImage', Exec) {
     group = 'distribution'
     description = 'Builds the native launcher application image for this OS and architecture.'
-    dependsOn tasks.named('nativeRuntime'), tasks.named('stageNativeLauncher')
+    dependsOn tasks.named('nativeRuntime'), tasks.named('stageNativeLauncher'), 'nativeIcons'
     inputs.dir(input)
     inputs.dir(runtime)
+    inputs.file(nativeIcon)
     inputs.file('packaging/windows-console.properties')
     if (platform == 'windows') {
         inputs.files('packaging/windows-utf8.manifest', 'packaging/windows-utf8.ps1')
@@ -81,6 +85,7 @@ tasks.register('nativeImage', Exec) {
                          '--description', 'Space Invaders update launcher',
                          '--input', input.get().asFile, '--main-jar', 'space-invaders-launcher.jar',
                          '--runtime-image', runtime.get().asFile, '--dest', images.get().asFile,
+                         '--icon', nativeIcon.get().asFile,
                          '--java-options', '-Dfile.encoding=UTF-8']
         if (platform == 'windows') {
             arguments += ['--add-launcher', "${appName}-console=" + file('packaging/windows-console.properties')]
@@ -151,6 +156,18 @@ sourceSets {
 configurations {
     packagingTestImplementation.extendsFrom implementation
     packagingTestRuntimeOnly.extendsFrom runtimeOnly
+}
+
+tasks.register('nativeIcons', JavaExec) {
+    group = 'distribution'
+    description = 'Builds Windows, macOS and Linux icons from the launcher artwork.'
+    dependsOn tasks.named('packagingTestClasses')
+    classpath = sourceSets.packagingTest.runtimeClasspath
+    mainClass = 'launcher.NativeIcons'
+    workingDir = rootProject.projectDir
+    systemProperty 'java.awt.headless', 'true'
+    outputs.dir(icons)
+    doFirst { args = [rootProject.relativePath(icons.get().asFile)] }
 }
 
 tasks.register('nativeSmokeTest', JavaExec) {

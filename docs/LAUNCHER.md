@@ -2,6 +2,22 @@
 
 The Java 17 launcher runs independently of the game. Release distributions check the configured GitHub repository for a newer release and download the game JAR with its SHA-256 file. Older releases without JAR assets use the release ZIP. Main build ZIPs select their bundled commit without checking for releases. The game starts in a separate JVM when you press **Play**. The launcher stays open until the game closes.
 
+The window uses the game's dark palette, pixel ship and title font. Its status area distinguishes checking, downloading, verifying and installing; downloads show the transferred size and percentage. **Play** becomes available only after a verified game is ready. Version information and **Include pre-releases** stay below the status area. Keyboard focus is visible, and Enter activates Play when it is available.
+
+The launcher window and native packages use a blue launch-button icon; the running game uses its green player ship. The game icon is part of the game JAR, so it also applies when an existing launcher downloads a newer game. Application/Dock icon integration is used where the desktop supports it. Launcher appearance and icon changes require a new launcher package; game updates do not replace the launcher.
+
+If an update fails but an installed game is verified, the window shows **Ready to play offline** with **Play** and **Retry update** available. Without a playable game, **Try again** retries preparation while Play stays disabled. Update and channel controls are disabled during preparation and while the game is running. Closing the game restores the controls; a failed game start or abnormal exit shows an error instead of a successful ready message.
+
+## Interface preview
+
+Ready and download states, rendered from the launcher components with example version numbers:
+
+![Launcher ready to play](images/launcher/launcher-ready.png)
+
+![Launcher downloading a game update](images/launcher/launcher-downloading.png)
+
+The [running game window](images/launcher/game-window-icon.jpg) uses the green player ship as its icon, distinct from the launcher's blue launch button.
+
 ## Installation
 
 Download and extract `space-invaders-VERSION.zip`. It includes a playable game even before the first online update:
