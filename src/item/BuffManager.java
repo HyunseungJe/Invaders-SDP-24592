@@ -6,6 +6,7 @@ import entity.item.ItemEffectContext;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.function.LongSupplier;
 
 public class BuffManager {
 
@@ -20,9 +21,15 @@ public class BuffManager {
     }
 
     private final Map<Class<? extends Item>, ActiveBuff> activeBuffs;
+    private final LongSupplier currentTimeMillis;
 
     public BuffManager() {
+        this(System::currentTimeMillis);
+    }
+
+    BuffManager(final LongSupplier currentTimeMillis) {
         this.activeBuffs = new HashMap<>();
+        this.currentTimeMillis = currentTimeMillis;
     }
 
     /** Returns whether a timed effect started or was refreshed. */
@@ -41,13 +48,14 @@ public class BuffManager {
         if (!item.applyEffect(context)) {
             return false;
         }
-        long expirationTime = System.currentTimeMillis() + item.getDuration();
+        long expirationTime = this.currentTimeMillis.getAsLong()
+                + item.getDuration();
         this.activeBuffs.put(kind, new ActiveBuff(item, expirationTime));
         return true;
     }
 
     public void update(final ItemEffectContext context) {
-        long currentTime = System.currentTimeMillis();
+        long currentTime = this.currentTimeMillis.getAsLong();
         Iterator<ActiveBuff> iterator = this.activeBuffs.values().iterator();
 
         while (iterator.hasNext()) {
@@ -69,14 +77,14 @@ public class BuffManager {
 
     public Map<String, Long> getActiveBuffsRemainingTime() {
         Map<String, Long> remainingTimes = new HashMap<>();
-        long currentTime = System.currentTimeMillis();
+        long currentTime = this.currentTimeMillis.getAsLong();
 
         for (ActiveBuff buff : this.activeBuffs.values()) {
-            long remaining = Math.max(
-                0,
-                (buff.expirationTime - currentTime) / 1000
-            );
-            remainingTimes.put(buff.item.getName(), remaining);
+            long remainingMillis = buff.expirationTime - currentTime;
+            if (remainingMillis > 0) {
+                long remainingSeconds = 1 + (remainingMillis - 1) / 1000;
+                remainingTimes.put(buff.item.getName(), remainingSeconds);
+            }
         }
 
         return remainingTimes;
