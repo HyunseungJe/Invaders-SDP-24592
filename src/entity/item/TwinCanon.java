@@ -1,6 +1,7 @@
 package entity.item;
 
 import engine.DrawManager.SpriteType;
+import java.awt.Color;
 
 /**
  * Twin Cannon item (double barrel).
@@ -29,8 +30,8 @@ public class TwinCanon extends Item {
      *            Initial position of the item in the Y axis.
      */
     public TwinCanon(final int positionX, final int positionY) {
-        // TODO: replace by a dedicated item sprite when one exists.
-        super(positionX, positionY, WIDTH, HEIGHT, SpriteType.Ship);
+        super(positionX, positionY, WIDTH, HEIGHT, SpriteType.TwinCannon);
+        setColor(Color.ORANGE);
     }
 
     @Override

@@ -8,7 +8,6 @@ import entity.Entity;
 import entity.Grenade;
 import entity.GrenadeFragment;
 import entity.Ship;
-import entity.item.ClusterGrenadeItem;
 import entity.item.Item;
 import hud.FloatingScoreHud;
 import item.ItemSlots;
@@ -170,11 +169,6 @@ final class GameplayHudRenderer {
         }
     }
 
-    void drawGrenadeItem(final int x, final int y) {
-        context.graphics().setColor(Color.WHITE);
-        drawSprite(ClusterGrenadeItem.getSprite(), x, y);
-    }
-
     void drawGrenade(final Grenade grenade) {
         Graphics graphics = context.graphics();
         int x = grenade.getPositionX();
@@ -225,13 +219,19 @@ final class GameplayHudRenderer {
         for (int i = 0; i < ItemSlots.CAPACITY; i++) {
             boolean selected = i == slots.getSelectedIndex();
             Item item = slots.getItem(i);
-            String name = item == null ? "Empty" : item.getName();
-            int y = 68 + 14 * i;
+            int y = 70 + 20 * i;
             graphics.setColor(selected ? Color.ORANGE : Color.LIGHT_GRAY);
             if (selected) {
                 graphics.drawString(">", 10, y);
             }
-            graphics.drawString((i + 1) + "  " + name, 23, y);
+            graphics.drawString(Integer.toString(i + 1), 23, y);
+            if (item == null) {
+                graphics.drawString("Empty", 60, y);
+            } else {
+                context.drawItemSprite(item, 39, y - 14, 1);
+                graphics.setColor(selected ? Color.ORANGE : Color.LIGHT_GRAY);
+                graphics.drawString(item.getName(), 60, y);
+            }
         }
     }
 

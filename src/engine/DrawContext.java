@@ -5,6 +5,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 
+import entity.item.Item;
 import screen.Screen;
 import vfx.Icon;
 
@@ -57,6 +58,11 @@ final class DrawContext {
     void drawIcon(final Icon icon, final int positionX, final int positionY,
             final int scale, final Color color) {
         drawManager.drawIcon(icon, positionX, positionY, scale, color);
+    }
+
+    void drawItemSprite(final Item item, final int positionX,
+            final int positionY, final int pixelScale) {
+        drawManager.drawItemSprite(item, positionX, positionY, pixelScale);
     }
 
     void drawMenuIcon(final Screen screen, final Icon icon,
