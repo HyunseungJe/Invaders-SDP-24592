@@ -8,7 +8,7 @@ The Shop's upper row sells three permanent upgrades in place of consumable items
 | Engine | +1 movement unit/update | +2 movement units/update | +3 movement units/update |
 | Reloader | 10% shorter shot interval | 20% shorter shot interval | 30% shorter shot interval |
 
-These are provisional balance values in [`PermanentUpgrade`](../src/currency/PermanentUpgrade.java). Bonuses are totals relative to the selected ship's original stats. The game uses lives, not a separate HP pool. Purchases apply to the next Campaign, persist across restarts, and remain in effect when moving between stages or restoring stats after temporary effects. Upgrades do not apply to Endless or custom levels.
+These are provisional balance values in [`PermanentUpgrade`](../src/shop/PermanentUpgrade.java). Bonuses are totals relative to the selected ship's original stats. The game uses lives, not a separate HP pool. Purchases apply to the next Campaign, persist across restarts, and remain in effect when moving between stages or restoring stats after temporary effects. Upgrades do not apply to Endless or custom levels.
 
 Campaign defeats award A/B/C enemies 10/15/20 Credits, bonus enemies 20, and either boss 50. Every defeat pays once. These rewards appear immediately in the HUD balance API and are settled and saved when the stage screen exits, even after a failed or interrupted stage. Amounts are defined in [`RewardSystem`](../src/currency/RewardSystem.java).
 

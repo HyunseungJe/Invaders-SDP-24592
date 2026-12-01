@@ -152,7 +152,7 @@ animation frames. This is an illustrative mapping, not a final enemy registry.
 
 The Player & Enemy Ship Variety team (KimchiBaguette) explicitly lists level
 integration for spawning new enemy types and mini-bosses in
-`teams/KimchiBaguette.md`. Before merging the contract, the wave developers and
+[`archive/docs/teams/KimchiBaguette.md`](../archive/docs/teams/KimchiBaguette.md). Before merging the contract, the wave developers and
 that team must agree on logical identifiers, supported enemy definitions, and
 the spawning interface. Do not constrain their future implementation to A/B/C
 or assume a sprite name alone defines an enemy's behavior. Also agree on whether

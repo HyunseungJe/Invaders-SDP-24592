@@ -4,14 +4,11 @@
 
 This IC-PBL course project extends and improves the Java [Space Invaders](https://en.wikipedia.org/wiki/Space_Invaders) clone from [RobertoIA/Invaders](https://github.com/RobertoIA/Invaders). Students apply software engineering practices through requirements engineering, team development, code review, and pull-request-based integration into a shared codebase.
 
-## Team Registration and Project Requirements
+## Teams and Project Requirements
 
-Register your team by adding one row to the table below and submitting the change through a pull request.
+This is the HanCode team repository for the second half of the course. Changes reach `main` through reviewed pull requests, as described in the [HanCode Git Workflow](docs/HanCode_Git_Workflow.md).
 
-- In the **Name** column, link to your team's fork of this repository.
-- In the **Members** column, link each team member to their GitHub profile.
-- In the **Requirements** column, link to your team's document in the `teams/` directory, such as `teams/Instructors.md`.
-- Name the team document `teams/<team_name>.md`. Include the team introduction and member roles, the overall requirements assigned to the team, at least five detailed requirements, and up to three dependencies on other teams.
+In the first half, each course team registered below and wrote a requirements document. Those documents are archived in [`archive/docs/teams/`](archive/docs/teams/), and the table links to each team's archived requirements.
 
 | No. | Name | Members | Requirements |
 | ---: | --- | --- | --- |
