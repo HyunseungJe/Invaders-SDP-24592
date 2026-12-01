@@ -252,8 +252,7 @@ public class GameScreen extends Screen {
         this.playerStatus = new PlayerStatus(
                 Math.min(gameState.getLivesRemaining(),
                         this.campaignUpgrades.getMaxLives(this.shipType)),
-                this.campaignUpgrades.getMaxLives(this.shipType),
-                this.shipType.isShieldCapable());
+                this.campaignUpgrades.getMaxLives(this.shipType));
         if (this.bonusLife)
             this.playerStatus.gainLife();
         this.bulletsShot = gameState.getBulletsShot();
@@ -444,8 +443,6 @@ public class GameScreen extends Screen {
     }
 
     private void updatePlayerStatus() {
-        // Outside the input-delay check: a shield that runs out has to be
-        // announced even while the level is finishing.
         this.playerStatus.update();
         // Sends the current number of lives remaining to the DifficultyAdjustWhilePlaying class
         DifficultyAdjustWhilePlaying.getInstance().update(this.playerStatus.getLives());
@@ -970,20 +967,13 @@ public class GameScreen extends Screen {
         if (this.ship.isShieldActive()) {
             this.logger.info("Shot absorbed by Energy Shield.");
             AudioManager.playSFX("audio/sfx/item_shield_block.wav");
-            // The Energy Shield belongs to Ship, so PlayerStatus cannot see
-            // this hit by itself. Announce it anyway, or a listener would
-            // hear a blocked hit only when the timed shield was the one that
-            // blocked it.
+            // The Energy Shield belongs to Ship, so announce the blocked hit
+            // for status listeners as well.
             this.playerStatus.announceDamageBlocked(damage);
             return false;
         }
-        // PlayerStatus owns the timed shield, so its answer decides whether
-        // the hit lands at all; the effects below must not run otherwise.
-        if (!this.playerStatus.takeDamage(damage)) {
-            if (this.playerStatus.isShieldActive())
-                AudioManager.playSFX("audio/sfx/item_shield_block.wav");
+        if (!this.playerStatus.takeDamage(damage))
             return false;
-        }
         AudioManager.playSFX("audio/sfx/player_hit.wav");
 
         this.ship.destroy();
@@ -1225,21 +1215,13 @@ public class GameScreen extends Screen {
     }
 
     /**
-     * Plays the sound that matches a player status event, such as the timed
-     * shield or the slow debuff starting and ending.
+     * Plays the sound that matches a player slow status event.
      *
      * @param event
      *            Player status event.
      */
     private void handlePlayerStatusSound(final PlayerStatusEvent event) {
         switch (event.getType()) {
-            case SHIELD_STARTED:
-            case SHIELD_REFRESHED:
-                AudioManager.playSFX("audio/sfx/status_shield_on.wav");
-                break;
-            case SHIELD_ENDED:
-                AudioManager.playSFX("audio/sfx/status_shield_off.wav");
-                break;
             case SLOW_STARTED:
             case SLOW_REFRESHED:
                 AudioManager.playSFX("audio/sfx/status_slow_start.wav");

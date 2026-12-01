@@ -27,7 +27,6 @@ public final class PlayerDamagePathTest {
         checkUnprotectedHitCostsOneLife();
         checkEnergyShieldStopsBossDamage();
         checkChameleonHullStopsBossDamage();
-        checkTimedShieldStopsDamageAndEffects();
         checkOverlappingBulletsCostOneLifeBetweenThem();
         checkProtectionOutlastsTheStun();
 
@@ -76,24 +75,6 @@ public final class PlayerDamagePathTest {
                 "The Chameleon Hull protects against boss damage");
     }
 
-    /**
-     * PlayerStatus owns the timed shield. When it refuses the damage, the
-     * destruction effects must not run either.
-     */
-    private static void checkTimedShieldStopsDamageAndEffects()
-            throws Exception {
-        // Only a shield-capable ship may raise one, so this case has to be
-        // played with the Heavy Tank rather than the default ship.
-        GameScreen game = newGame(ShipType.TANK);
-        PlayerStatus status = statusOf(game);
-        check(status.activateShield(), "The Heavy Tank raises a shield");
-
-        check(!game.damagePlayer(1, "test"),
-                "A hit is refused while the timed shield is up");
-        check(status.getLives() == 3, "The timed shield preserves lives");
-        check(!shipOf(game).isDestroyed(),
-                "A hit blocked by the timed shield does not destroy the ship");
-    }
 
     /**
      * Several bullets can overlap the ship in the same frame. Only the first

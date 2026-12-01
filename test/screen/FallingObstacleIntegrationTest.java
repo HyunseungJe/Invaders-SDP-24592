@@ -39,7 +39,7 @@ public final class FallingObstacleIntegrationTest {
         checkObstacleMovementAndSpawn();
         checkObstacleCollisionAppliesSlowOnlyOnce();
         checkDestroyedShipCollisionOnlyConsumesObstacle();
-        checkBothShieldsBlockSlow();
+        checkEnergyShieldBlocksObstacle();
         checkEnergyShieldClearsActiveSlowExactlyOnce();
         checkSpawnFrameDoesNotCollideWithChameleonShip();
         checkObstacleRendersBehindShipAndShield();
@@ -230,20 +230,7 @@ public final class FallingObstacleIntegrationTest {
                 "A post-recovery collision emits exactly one slow-start event");
     }
 
-    private static void checkBothShieldsBlockSlow() throws Exception {
-        GameScreen timedShieldGame = newGame(ShipType.TANK);
-        makeReady(timedShieldGame, "inputDelay");
-        PlayerStatus timedShieldStatus = timedShieldGame.getPlayerStatus();
-        int timedShieldLives = timedShieldStatus.getLives();
-        timedShieldStatus.activateShield();
-        obstacles(timedShieldGame).add(new FallingObstacle(
-                ship(timedShieldGame).getPositionX(),
-                ship(timedShieldGame).getPositionY()));
-        collideObstacles(timedShieldGame);
-        check(obstacles(timedShieldGame).isEmpty()
-                && !timedShieldStatus.isSlowActive()
-                && timedShieldStatus.getLives() == timedShieldLives,
-                "PlayerStatus shield consumes the obstacle without a penalty");
+    private static void checkEnergyShieldBlocksObstacle() throws Exception {
 
         GameScreen itemShieldGame = newGame(ShipType.TANK);
         makeReady(itemShieldGame, "inputDelay");

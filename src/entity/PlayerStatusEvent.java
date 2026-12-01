@@ -4,9 +4,8 @@ import event.GameplayEvent;
 
 /**
  * Player status event sent to other systems. Every event carries the lives
- * left, the maximum lives and the shield time remaining, so a listener can
- * redraw the whole player part of the HUD from one event without reading the
- * status back.
+ * left and the maximum lives, so a listener can redraw the lives portion of
+ * the HUD from one event without reading the status back.
  *
  * Player Status &amp; Buff/Debuff 1.
  */
@@ -16,17 +15,10 @@ public final class PlayerStatusEvent implements GameplayEvent {
     public enum Type {
         /** A hit got through and cost the player at least one life. */
         DAMAGE_TAKEN("PlayerDamaged"),
-        /** A hit was absorbed by the shield, so no life was lost. */
+        /** A hit was absorbed by an external protection, so no life was lost. */
         DAMAGE_BLOCKED("PlayerDamageBlocked"),
         /** The player gained a life. */
         LIFE_GAINED("PlayerLifeGained"),
-        /** A shield was raised while none was up. */
-        SHIELD_STARTED("PlayerShieldStarted"),
-        /** A shield was granted again while one was already up, which
-         * restarts its full duration. */
-        SHIELD_REFRESHED("PlayerShieldRefreshed"),
-        /** The shield ran out, or was ended by hand. */
-        SHIELD_ENDED("PlayerShieldEnded"),
         /** A movement slow started. */
         SLOW_STARTED("PlayerSlowStarted"),
         /** An active movement slow was refreshed. */
@@ -52,8 +44,6 @@ public final class PlayerStatusEvent implements GameplayEvent {
     private final int lives;
     /** Maximum number of lives. */
     private final int maxLives;
-    /** Shield time left after the event, in milliseconds. */
-    private final int shieldRemainingMillis;
     /** Damage carried by the hit, for DAMAGE_TAKEN and DAMAGE_BLOCKED. */
     private final int damageAmount;
     /** Whether a slow was active at this event's snapshot. */
@@ -66,7 +56,6 @@ public final class PlayerStatusEvent implements GameplayEvent {
         this.type = type;
         this.lives = status.getLives();
         this.maxLives = status.getMaxLives();
-        this.shieldRemainingMillis = status.getShieldRemainingMillis();
         this.damageAmount = damageAmount;
         long now = status.currentTimeMillis();
         this.slowActive = type != Type.SLOW_ENDED
@@ -89,17 +78,6 @@ public final class PlayerStatusEvent implements GameplayEvent {
         return new PlayerStatusEvent(Type.LIFE_GAINED, status, 0);
     }
 
-    static PlayerStatusEvent shieldStarted(final PlayerStatus status) {
-        return new PlayerStatusEvent(Type.SHIELD_STARTED, status, 0);
-    }
-
-    static PlayerStatusEvent shieldRefreshed(final PlayerStatus status) {
-        return new PlayerStatusEvent(Type.SHIELD_REFRESHED, status, 0);
-    }
-
-    static PlayerStatusEvent shieldEnded(final PlayerStatus status) {
-        return new PlayerStatusEvent(Type.SHIELD_ENDED, status, 0);
-    }
 
     static PlayerStatusEvent slowStarted(final PlayerStatus status) {
         return slowEvent(Type.SLOW_STARTED, status);
@@ -132,14 +110,6 @@ public final class PlayerStatusEvent implements GameplayEvent {
         return this.maxLives;
     }
 
-    /**
-     * @return Shield time left after the event, in milliseconds, or zero when
-     *         no shield is up. Compare against
-     *         {@link PlayerStatus#getShieldDuration()} for a gauge.
-     */
-    public int getShieldRemainingMillis() {
-        return this.shieldRemainingMillis;
-    }
 
     /**
      * @return Damage carried by the hit, for {@link Type#DAMAGE_TAKEN} and
@@ -181,9 +151,6 @@ public final class PlayerStatusEvent implements GameplayEvent {
         if (this.type == Type.DAMAGE_TAKEN
                 || this.type == Type.DAMAGE_BLOCKED)
             text.append(", damage ").append(this.damageAmount);
-        if (this.shieldRemainingMillis > 0)
-            text.append(", shield ").append(this.shieldRemainingMillis)
-                    .append("ms");
         if (this.slowActive)
             text.append(", slow ").append(this.slowRemainingMillis)
                 .append("ms");

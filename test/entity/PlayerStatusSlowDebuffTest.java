@@ -10,7 +10,7 @@ public final class PlayerStatusSlowDebuffTest {
         private long now = 1000000L;
 
         private FakeClockStatus(final int lives, final int maxLives) {
-            super(lives, maxLives, true);
+            super(lives, maxLives);
         }
 
         @Override
@@ -35,7 +35,7 @@ public final class PlayerStatusSlowDebuffTest {
         checkShipMovementRates();
         checkTankDirectionChanges();
         checkDurationAndRefresh();
-        checkShieldImmunityAndCleansing();
+        checkExplicitClear();
         checkDeadPlayerAndBaseSpeedChange();
         checkCurrentSpeedOverrideAndBaseRestore();
         checkShootingStatsAreUntouched();
@@ -168,27 +168,17 @@ public final class PlayerStatusSlowDebuffTest {
                 "Normal STANDARD movement resumes after expiry");
     }
 
-    private static void checkShieldImmunityAndCleansing() {
+    private static void checkExplicitClear() {
         FakeClockStatus status = new FakeClockStatus(3, 3);
         Ship ship = new Ship(100, 100, ShipType.STANDARD);
-        status.activateShield();
-        check(status.applySlow(ship)
-                == PlayerStatus.SlowApplicationResult.BLOCKED_BY_SHIELD,
-                "An active shield blocks a new slow");
-        check(!status.isSlowActive(), "Blocked slow does not become active");
-
-        status.clearShield();
         status.applySlow(ship);
-        status.activateShield();
-        status.update();
+        status.clearSlowDebuff();
         check(!status.isSlowActive(),
-                "An active shield clears an existing slow on update");
+                "Explicitly clearing the slow ends the active effect");
         int position = ship.getPositionX();
         ship.moveRight();
         check(ship.getPositionX() - position == ship.getBaseSpeed(),
-                "Normal movement resumes after shield cleanses slow");
-        check(status.isShieldActive(),
-                "Slow cleansing does not alter the B4 shield");
+                "Normal movement resumes after clearing slow");
     }
 
     private static void checkDeadPlayerAndBaseSpeedChange() {
