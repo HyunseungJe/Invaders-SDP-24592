@@ -3,6 +3,7 @@ package engine;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
@@ -24,16 +25,21 @@ final class ResultsRecordsRenderer {
         int regularHeight = context.regularMetrics().getHeight();
         int bigHeight = context.bigMetrics().getHeight();
         int promptY = screen.getHeight() / 2 + regularHeight * 10;
-        int titleToAccuracy = bigHeight + regularHeight * 8;
+        int titleToLastResult = bigHeight + regularHeight * 10;
 
-        return (promptY - context.regularMetrics().getAscent() - titleToAccuracy
+        return (promptY - context.regularMetrics().getAscent() - titleToLastResult
                 - context.regularMetrics().getDescent()
                 + context.bigMetrics().getAscent()) / 2;
     }
 
+    /** First results line when the name input is shown; one line higher to fit every result. */
+    private int getNewRecordResultsY(final Screen screen) {
+        return screen.getHeight() / 4 - context.regularMetrics().getHeight();
+    }
+
     private int getAchievementResultsTitleY(final Screen screen,
             final boolean isNewRecord, final int failedStage,
-            final int achievementCount) {
+            final int resultCount, final int achievementCount) {
         int spacing = context.regularMetrics().getHeight();
         int lastLineOffset = 0;
 
@@ -41,7 +47,7 @@ final class ResultsRecordsRenderer {
             lastLineOffset += spacing;
         }
         lastLineOffset += spacing * 2;
-        lastLineOffset += spacing * 4;
+        lastLineOffset += spacing * resultCount;
         if (isNewRecord) {
             lastLineOffset += spacing;
             lastLineOffset += spacing * 3;
@@ -63,13 +69,15 @@ final class ResultsRecordsRenderer {
 
     void drawResults(final Screen screen, final int score,
             final int livesRemaining, final int shipsDestroyed,
-            final float accuracy, final boolean isNewRecord) {
+            final float accuracy, final long creditsEarned,
+            final boolean isNewRecord) {
         String scoreString = String.format("score %04d", score);
         String livesRemainingString = "lives remaining " + livesRemaining;
         String shipsDestroyedString = "enemies destroyed " + shipsDestroyed;
         String accuracyString = String.format("accuracy %.2f%%", accuracy * 100);
+        String creditsEarnedString = "credits earned " + creditsEarned;
 
-        int resultsY = isNewRecord ? screen.getHeight() / 4
+        int resultsY = isNewRecord ? getNewRecordResultsY(screen)
                 : getNormalGameOverTitleY(screen)
                         + context.bigMetrics().getHeight()
                         + context.regularMetrics().getHeight() * 2;
@@ -82,12 +90,14 @@ final class ResultsRecordsRenderer {
                 resultsY + context.regularMetrics().getHeight() * 4);
         context.drawCenteredRegularString(screen, accuracyString,
                 resultsY + context.regularMetrics().getHeight() * 6);
+        context.drawCenteredRegularString(screen, creditsEarnedString,
+                resultsY + context.regularMetrics().getHeight() * 8);
     }
 
     void drawGameOver(final Screen screen, final boolean acceptsInput,
             final boolean isNewRecord, final boolean gameCleared) {
         String gameOverString = gameCleared ? "Game Clear" : "Game Over";
-        int gameOverY = isNewRecord ? screen.getHeight() / 4
+        int gameOverY = isNewRecord ? getNewRecordResultsY(screen)
                 - context.bigMetrics().getHeight() * 2
                 : getNormalGameOverTitleY(screen);
 
@@ -102,7 +112,7 @@ final class ResultsRecordsRenderer {
 
     void drawStageFailed(final Screen screen, final int stage,
             final boolean isNewRecord) {
-        int stageFailedY = isNewRecord ? screen.getHeight() / 4
+        int stageFailedY = isNewRecord ? getNewRecordResultsY(screen)
                 - context.bigMetrics().getHeight()
                 : getNormalGameOverTitleY(screen)
                         + context.bigMetrics().getHeight();
@@ -113,11 +123,13 @@ final class ResultsRecordsRenderer {
 
     void drawModeLabel(final Screen screen, final String modeLabel,
             final boolean isNewRecord) {
-        int height = isNewRecord ? 4 : 2;
+        int modeY = isNewRecord
+                ? getNewRecordResultsY(screen)
+                        + context.regularMetrics().getHeight() * 10
+                : screen.getHeight() / 2
+                        + context.regularMetrics().getHeight() * 8;
         context.graphics().setColor(Color.WHITE);
-        context.drawCenteredRegularString(screen, modeLabel,
-                screen.getHeight() / height
-                        + context.regularMetrics().getHeight() * 8);
+        context.drawCenteredRegularString(screen, modeLabel, modeY);
     }
 
     void drawHighScoreMenu(final Screen screen) {
@@ -165,8 +177,8 @@ final class ResultsRecordsRenderer {
     void drawNameInput(final Screen screen, final char[] name,
             final int nameCharSelected) {
         drawNameInputAt(screen, name, nameCharSelected,
-                screen.getHeight() / 4
-                        + context.regularMetrics().getHeight() * 10,
+                getNewRecordResultsY(screen)
+                        + context.regularMetrics().getHeight() * 12,
                 context.regularMetrics().getHeight() * 2);
     }
 
@@ -222,7 +234,7 @@ final class ResultsRecordsRenderer {
             final int failedStage, final boolean gameCleared) {
         drawAchievementResults(screen, score, lives, enemies, accuracy,
                 isNewRecord, name, selected, achievements, acceptsInput,
-                failedStage, gameCleared, null);
+                failedStage, gameCleared, null, null);
     }
 
     void drawAchievementResults(final Screen screen, final int score,
@@ -230,10 +242,21 @@ final class ResultsRecordsRenderer {
             final boolean isNewRecord, final char[] name, final int selected,
             final List<Achievement> achievements, final boolean acceptsInput,
             final int failedStage, final boolean gameCleared,
-            final String modeLabel) {
+            final String modeLabel, final Long creditsEarned) {
+        List<String> results = new ArrayList<String>();
+        results.add("Score " + score);
+        results.add("Lives remaining " + lives);
+        results.add("Enemies destroyed " + enemies);
+        results.add(String.format("Accuracy %.2f%%", accuracy * 100));
+        if (creditsEarned != null) {
+            results.add("Credits earned " + creditsEarned);
+        }
+        if (modeLabel != null) {
+            results.add(modeLabel);
+        }
         int spacing = context.regularMetrics().getHeight();
         int y = getAchievementResultsTitleY(screen, isNewRecord, failedStage,
-                achievements.size());
+                results.size(), achievements.size());
         context.graphics().setColor(Color.GREEN);
         context.drawCenteredBigString(screen,
                 gameCleared ? "Game Cleared!" : "Game Over", y);
@@ -245,13 +268,6 @@ final class ResultsRecordsRenderer {
         }
         y += spacing * 2;
         context.graphics().setColor(Color.WHITE);
-        String[] results = { "Score " + score, "Lives remaining " + lives,
-                "Enemies destroyed " + enemies,
-                String.format("Accuracy %.2f%%", accuracy * 100) };
-        if (modeLabel != null) {
-            results = new String[] { results[0], results[1], results[2],
-                    results[3], modeLabel };
-        }
         for (String result : results) {
             context.drawCenteredRegularString(screen, result, y);
             y += spacing;

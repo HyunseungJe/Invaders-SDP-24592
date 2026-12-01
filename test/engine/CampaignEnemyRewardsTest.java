@@ -218,4 +218,25 @@ class CampaignEnemyRewardsTest {
     private ShopController shop() {
         return ShopTestFixtures.upgradeController(assets, new ShopTestFixtures.SaveFile(files, save));
     }
+
+    @Test
+    void runCreditsEarnedMatchWhatTheRunAddsToTheBalance() {
+        long before = assets.getBalance();
+        GameplayEventPublisher first = new GameplayEventPublisher();
+        try (CampaignRewards.StageSubscription stage = rewards.subscribe(first, 1)) {
+            defeat(first, "a", DefeatedEnemyType.A);
+            defeat(first, "a", DefeatedEnemyType.A);
+            defeat(first, "boss", DefeatedEnemyType.BOSS_A);
+            first.publish(new LevelCompletedEvent(1, GameplayConfig.NORMAL));
+        }
+        GameplayEventPublisher second = new GameplayEventPublisher();
+        try (CampaignRewards.StageSubscription stage = rewards.subscribe(second, 2)) {
+            defeat(second, "b", DefeatedEnemyType.B);
+        }
+        assertEquals(10 + 50 + 100 + 15, rewards.getRunCreditsEarned());
+        assertEquals(rewards.getRunCreditsEarned(), assets.getBalance() - before);
+
+        rewards.startRun("next-campaign");
+        assertEquals(0, rewards.getRunCreditsEarned());
+    }
 }

@@ -31,6 +31,7 @@ public class ScoreScreen extends Screen {
     private int livesRemaining;
     private int bulletsShot;
     private int shipsDestroyed;
+    private final long creditsEarned;
     private List<Score> highScores;
     private boolean isNewRecord;
     private char[] name;
@@ -43,8 +44,19 @@ public class ScoreScreen extends Screen {
 
     public ScoreScreen(final int width, final int height, final int fps,
                        final GameState gameState, final List<Achievement> unlocks) {
+        this(width, height, fps, gameState, unlocks, 0);
+    }
+
+    /**
+     * @param creditsEarned
+     *            Credits earned during the run that just ended.
+     */
+    public ScoreScreen(final int width, final int height, final int fps,
+                       final GameState gameState, final List<Achievement> unlocks,
+                       final long creditsEarned) {
         super(width,height,fps);
         this.runUnlocks = new ArrayList<Achievement>(unlocks);
+        this.creditsEarned = creditsEarned;
 
         this.modeLabel = "mode: " + difficultyName(GameplayConfig.getDifficulty());
         this.level = gameState.getLevel();
@@ -177,7 +189,7 @@ public class ScoreScreen extends Screen {
                 this.shipsDestroyed,accuracy,this.isNewRecord,this.name,this.nameCharSelected,
                 this.runUnlocks,this.inputDelay.checkFinished(),
                 this.stageFailed ? this.level : 0, this.gameCleared,
-                this.modeLabel);
+                this.modeLabel, this.creditsEarned);
             drawManager.completeDrawing(this); return;
         }
 
@@ -186,7 +198,7 @@ public class ScoreScreen extends Screen {
         if (this.stageFailed)
             drawManager.drawStageFailed(this, this.level, this.isNewRecord);
         drawManager.drawResults(this, this.score, this.livesRemaining,
-            this.shipsDestroyed, accuracy, this.isNewRecord);
+            this.shipsDestroyed, accuracy, this.creditsEarned, this.isNewRecord);
         drawManager.drawModeLabel(this, this.modeLabel, this.isNewRecord);
 
         if (this.isNewRecord)

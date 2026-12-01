@@ -551,14 +551,17 @@ public final class DrawManager {
      *                       Total ships destroyed.
      * @param accuracy
      *                       Total accuracy.
+     * @param creditsEarned
+     *                       Credits earned during the run.
      * @param isNewRecord
      *                       If the score is a new high score.
      */
     public void drawResults(final Screen screen, final int score,
             final int livesRemaining, final int shipsDestroyed,
-            final float accuracy, final boolean isNewRecord) {
+            final float accuracy, final long creditsEarned,
+            final boolean isNewRecord) {
         resultsRecordsRenderer.drawResults(screen, score, livesRemaining,
-                shipsDestroyed, accuracy, isNewRecord);
+                shipsDestroyed, accuracy, creditsEarned, isNewRecord);
     }
 
     /**
@@ -956,7 +959,19 @@ public final class DrawManager {
             final int failedStage, final boolean gameCleared, final String modeLabel) {
         resultsRecordsRenderer.drawAchievementResults(screen, score, lives,
                 enemies, accuracy, isNewRecord, name, selected, achievements,
-                acceptsInput, failedStage, gameCleared, modeLabel);
+                acceptsInput, failedStage, gameCleared, modeLabel, null);
+    }
+
+    /** Draws the results with new achievements, including the Credits earned in the run. */
+    public void drawAchievementResults(final Screen screen, final int score,
+            final int lives, final int enemies, final float accuracy,
+            final boolean isNewRecord, final char[] name, final int selected,
+            final List<Achievement> achievements, final boolean acceptsInput,
+            final int failedStage, final boolean gameCleared, final String modeLabel,
+            final long creditsEarned) {
+        resultsRecordsRenderer.drawAchievementResults(screen, score, lives,
+                enemies, accuracy, isNewRecord, name, selected, achievements,
+                acceptsInput, failedStage, gameCleared, modeLabel, creditsEarned);
     }
 
     public void drawAchievementList(final Screen screen, final RecordsService service, int y) {
