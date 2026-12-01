@@ -21,9 +21,10 @@ public class Hyperfire extends Item {
     }
 
     @Override
-    public void applyEffect(final ItemEffectContext context) {
+    public boolean applyEffect(final ItemEffectContext context) {
         context.getShip().setHyperfireEnabled(true);
         AudioManager.playSFX("audio/sfx/item_hyperfire_activate.wav");
+        return true;
     }
 
     @Override

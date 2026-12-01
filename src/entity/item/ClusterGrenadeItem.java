@@ -5,15 +5,13 @@ import engine.DrawManager;
 
 /**
  * Cluster Grenade item.
- * Falls from a destroyed enemy ship (15% chance). When collected, it gives
- * the ship a grenade (1 at most) that can be launched with the G key.
+ * Falls from a destroyed enemy ship (15% chance) and launches a grenade
+ * when used from a slot.
  * A grenade explodes on impact (or at a fixed altitude) and splits into
  * 12 fragments that damage the enemies around the explosion.
  */
 public class ClusterGrenadeItem extends Item {
 
-    /** Number of grenades given by one item. */
-    private static final int GRENADES_PER_PICKUP = 1;
     /** Size of the item on screen: its 11x14 sprite, drawn with 2x2 pixels. */
     private static final int ITEM_WIDTH = 11 * 2;
     private static final int ITEM_HEIGHT = 14 * 2;
@@ -54,10 +52,8 @@ public class ClusterGrenadeItem extends Item {
     }
 
     @Override
-    public void applyEffect(final ItemEffectContext context) {
-        if (context != null && context.getShip() != null) {
-            context.getShip().addGrenades(GRENADES_PER_PICKUP);
-        }
+    public boolean applyEffect(final ItemEffectContext context) {
+        return context != null && context.launchGrenade();
     }
 
     @Override

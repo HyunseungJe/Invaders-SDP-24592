@@ -27,15 +27,15 @@ public class ShieldItem extends Item {
     }
 
     @Override
-    public void applyEffect(final ItemEffectContext context) {
+    public boolean applyEffect(final ItemEffectContext context) {
         Ship ship = context == null ? null : context.getShip();
-        // Ship.setShieldActive also refuses, but checking here keeps the
-        // log line below from claiming a shield that never came up.
-        if (ship != null && ship.getShipType().isShieldCapable()) {
-            ship.setShieldActive(true);
-            AudioManager.playSFX("audio/sfx/status_shield_on.wav");
-            Core.getLogger().info("Energy Shield activated for 15 seconds.");
+        if (ship == null || !ship.getShipType().isShieldCapable()) {
+            return false;
         }
+        ship.setShieldActive(true);
+        AudioManager.playSFX("audio/sfx/status_shield_on.wav");
+        Core.getLogger().info("Energy Shield activated for 15 seconds.");
+        return true;
     }
 
     @Override

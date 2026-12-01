@@ -57,8 +57,9 @@ public final class ChameleonHull extends Item {
     }
 
     @Override
-    public void applyEffect(final ItemEffectContext context) {
+    public boolean applyEffect(final ItemEffectContext context) {
         context.getShip().activateChameleonHull();
+        return true;
     }
 
     @Override

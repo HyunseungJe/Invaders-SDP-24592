@@ -271,11 +271,7 @@ public final class Core {
                             CampaignStageData.getTotalStages()));
             LOGGER.info("Highest Stage is: " + CampaignManager.getMaxCampaignStage());
 
-            gameState = new GameState(gameState.getLevel() + 1,
-                    gameState.getScore(),
-                    gameState.getLivesRemaining(),
-                    gameState.getBulletsShot(),
-                    gameState.getShipsDestroyed());
+            gameState = gameState.nextLevel();
 
         } while (gameState.getLivesRemaining() > 0
                 && gameState.getLevel() <= CampaignStageData.getTotalStages());

@@ -52,13 +52,9 @@ public class Ship extends Entity {
     private static final int TWIN_CANNON_OFFSET = 8;
     /** Minimum time between two grenade launches. */
     private static final int GRENADE_COOLDOWN = 800;
-    /** Maximum number of grenades the ship can carry. */
-    private static final int MAX_GRENADES = 1;
 
     /** Whether the Twin Cannon buff (double barrel) is currently active. */
     private boolean twinCannonActive = false;
-    /** Grenades left (given by the Cluster Grenade item). */
-    private int grenadeCount = 0;
     /** Minimum time between two grenade launches. */
     private Cooldown grenadeCooldown;
 
@@ -364,28 +360,8 @@ public class Ship extends Entity {
     }
 
     /**
-     * Adds grenades to the ship's stock.
-     *
-     * @param amount
-     *            Number of grenades to add.
-     */
-    public final void addGrenades(final int amount) {
-        this.grenadeCount = Math.min(MAX_GRENADES,
-                this.grenadeCount + amount);
-    }
-
-    /**
-     * Getter for the number of grenades left.
-     *
-     * @return Number of grenades left.
-     */
-    public final int getGrenadeCount() {
-        return this.grenadeCount;
-    }
-
-    /**
-     * Launches a grenade upwards if the ship has one and the launcher is
-     * ready. Like the bullets, grenades cannot be launched while the
+     * Launches a grenade upwards if the launcher is ready.
+     * Like the bullets, grenades cannot be launched while the
      * Chameleon Hull is active.
      *
      * @param grenades
@@ -396,17 +372,14 @@ public class Ship extends Entity {
      */
     public final boolean launchGrenade(final Set<Grenade> grenades,
             final int detonationY) {
-        if (this.chameleonHullActive || isDestroyed()) {
+        if (this.chameleonHullActive || isDestroyed()
+                || !this.grenadeCooldown.checkFinished()) {
             return false;
         }
-        if (this.grenadeCount > 0 && this.grenadeCooldown.checkFinished()) {
-            this.grenadeCooldown.reset();
-            this.grenadeCount--;
-            grenades.add(new Grenade(this.positionX + this.width / 2,
-                    this.positionY, detonationY));
-            return true;
-        }
-        return false;
+        this.grenadeCooldown.reset();
+        grenades.add(new Grenade(this.positionX + this.width / 2,
+                this.positionY, detonationY));
+        return true;
     }
 
     /**

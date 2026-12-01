@@ -2,9 +2,8 @@ package entity;
 
 import audio.AudioManager;
 /**
- * Orbital Annihilator (Doomsday Laser). Once
- * caught (arm()), it can be triggered one time: 1.5 s of charge, then a 2 s
- * vertical piercing beam going up from the ship.
+ * Orbital Annihilator (Doomsday Laser). Each use starts a 1.5 s charge,
+ * followed by a 2 s vertical piercing beam from the ship.
  */
 public class OrbitalAnnihilator {
 
@@ -13,42 +12,13 @@ public class OrbitalAnnihilator {
     public static final int BEAM_WIDTH = 24;
     /** Level in which the item can drop. */
     public static final int REQUIRED_LEVEL = 7;
-    /** Milliseconds the activation key must be held to start charging. */
-    private static final int ACTIVATION_HOLD_TIME = 1000;
 
-    private enum State { LOCKED, IDLE, CHARGING, FIRING }
+    private enum State { IDLE, CHARGING, FIRING }
 
-    private State state;
+    private State state = State.IDLE;
     private long phaseStart;
-    /** Start time of the current activation hold, or zero when no hold is being timed. */
-    private long chargeKeyHeldSince;
 
-    public OrbitalAnnihilator() {
-        this.state = State.LOCKED;
-        this.phaseStart = 0;
-    }
-
-    /** Unlocks the item, called when the player catches it. */
-    public final void arm() {
-        if (this.state == State.LOCKED)
-            this.state = State.IDLE;
-    }
-
-    /** Returns whether holding the charge key has just started charging. */
-    public final boolean handleChargeInput(final boolean keyDown, final int level) {
-        if (!keyDown || !isReady() || level != REQUIRED_LEVEL) {
-            this.chargeKeyHeldSince = 0;
-            return false;
-        }
-
-        long now = System.currentTimeMillis();
-        if (this.chargeKeyHeldSince == 0)
-            this.chargeKeyHeldSince = now;
-
-        return now - this.chargeKeyHeldSince >= ACTIVATION_HOLD_TIME && trigger();
-    }
-
-    /** Triggers the item, if it is owned and ready. */
+    /** Starts charging if there is no charge or beam already in progress. */
     public final boolean trigger() {
         if (this.state != State.IDLE)
             return false;
@@ -58,7 +28,7 @@ public class OrbitalAnnihilator {
         return true;
     }
 
-    /** Charging becomes firing; when the beam ends the item is consumed. */
+    /** Starts the beam at full charge and ends it when its duration elapses. */
     public final void update() {
         long elapsed = System.currentTimeMillis() - this.phaseStart;
         if (this.state == State.CHARGING && elapsed >= CHARGE_DURATION) {
@@ -66,13 +36,12 @@ public class OrbitalAnnihilator {
             this.phaseStart = System.currentTimeMillis();
             AudioManager.playSFX("audio/sfx/item_laser_beam.wav");
         } else if (this.state == State.FIRING && elapsed >= BEAM_DURATION) {
-            this.state = State.LOCKED;
+            this.state = State.IDLE;
         }
     }
 
-    /** Cancels a charge in progress (ship hit), the item is not lost. */
+    /** Cancels a charge when the ship takes a hit. */
     public final void cancelCharge() {
-        this.chargeKeyHeldSince = 0;
         if (this.state == State.CHARGING) {
             AudioManager.playSFX("audio/sfx/item_laser_cancel.wav");
             this.state = State.IDLE;
@@ -85,11 +54,6 @@ public class OrbitalAnnihilator {
 
     public final boolean isFiring() {
         return this.state == State.FIRING;
-    }
-
-    /** True if the item is owned and can be triggered. */
-    public final boolean isReady() {
-        return this.state == State.IDLE;
     }
 
     /** Progress of the charging phase, between 0 and 1. */

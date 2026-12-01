@@ -11,7 +11,7 @@ public abstract class Item extends Entity {
         SHOT
     }
 
-    /** What happens when a timed effect is picked up while already active. */
+    /** What happens when a timed effect is used while already active. */
     public enum ReapplyPolicy {
         REFRESH,
         IGNORE
@@ -57,7 +57,8 @@ public abstract class Item extends Entity {
         return getDuration() > 0;
     }
 
-    public abstract void applyEffect(final ItemEffectContext context);
+    /** Returns whether the effect was applied and the item can be consumed. */
+    public abstract boolean applyEffect(final ItemEffectContext context);
 
     public abstract void removeEffect(final ItemEffectContext context);
 

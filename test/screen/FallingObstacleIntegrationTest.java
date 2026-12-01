@@ -1,5 +1,6 @@
 package screen;
 
+import engine.Core;
 import engine.DrawManager.SpriteType;
 import engine.GameSettings;
 import engine.GameState;
@@ -13,6 +14,8 @@ import event.GameplayEventListener;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.awt.image.BufferedImage;
+import java.awt.Canvas;
+import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -277,6 +280,7 @@ public final class FallingObstacleIntegrationTest {
         ((ItemManager) read(game, "itemManager")).spawnItem(
                 new ShieldItem(ship.getPositionX(), ship.getPositionY()));
         game.update();
+        useSelectedItem(game);
         check(!status.isSlowActive(),
                 "Energy Shield activation immediately clears the active slow");
         int position = ship.getPositionX();
@@ -291,7 +295,7 @@ public final class FallingObstacleIntegrationTest {
         check(countSlowEvents(events, PlayerStatusEvent.Type.SLOW_ENDED) == 1,
                 "Repeated updates and clears do not duplicate SLOW_ENDED");
 
-        GameScreen unslowedGame = newGame(ShipType.STANDARD);
+        GameScreen unslowedGame = newGame(ShipType.TANK);
         makeReady(unslowedGame, "inputDelay");
         final List<PlayerStatusEvent> unslowedEvents =
                 new ArrayList<PlayerStatusEvent>();
@@ -308,9 +312,23 @@ public final class FallingObstacleIntegrationTest {
                 new ShieldItem(unslowedShip.getPositionX(),
                         unslowedShip.getPositionY()));
         unslowedGame.update();
+        useSelectedItem(unslowedGame);
         check(countSlowEvents(unslowedEvents,
                 PlayerStatusEvent.Type.SLOW_ENDED) == 0,
                 "Energy Shield without an active slow emits no end event");
+    }
+
+    private static void useSelectedItem(final GameScreen game) {
+        Canvas source = new Canvas();
+        long time = System.currentTimeMillis();
+        Core.getInputManager().keyPressed(new KeyEvent(source, KeyEvent.KEY_PRESSED,
+                time, 0, KeyEvent.VK_E, 'e'));
+        try {
+            game.update();
+        } finally {
+            Core.getInputManager().keyReleased(new KeyEvent(source, KeyEvent.KEY_RELEASED,
+                    time, 0, KeyEvent.VK_E, 'e'));
+        }
     }
 
     /** A newly created hazard cannot hit a ship overlapping its spawn point. */

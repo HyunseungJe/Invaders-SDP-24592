@@ -1,5 +1,7 @@
 package engine;
 
+import item.ItemSlots;
+
 /**
  * Implements an object that stores the state of the game between levels.
  *
@@ -18,6 +20,8 @@ public class GameState {
     private int bulletsShot;
     /** Ships destroyed until now. */
     private int shipsDestroyed;
+    /** Slots shared by the levels in this run. */
+    private final ItemSlots itemSlots;
 
     /**
      * Constructor.
@@ -36,11 +40,29 @@ public class GameState {
     public GameState(final int level, final int score,
             final int livesRemaining, final int bulletsShot,
             final int shipsDestroyed) {
+        this(level, score, livesRemaining, bulletsShot, shipsDestroyed,
+                new ItemSlots());
+    }
+
+    public GameState(final int level, final int score,
+            final int livesRemaining, final int bulletsShot,
+            final int shipsDestroyed, final ItemSlots itemSlots) {
         this.level = level;
         this.score = score;
         this.livesRemaining = livesRemaining;
         this.bulletsShot = bulletsShot;
         this.shipsDestroyed = shipsDestroyed;
+        this.itemSlots = itemSlots;
+    }
+
+    /** Carries the run's current state into the next level. */
+    public final GameState nextLevel() {
+        return new GameState(this.level + 1, this.score, this.livesRemaining,
+                this.bulletsShot, this.shipsDestroyed, this.itemSlots);
+    }
+
+    public final ItemSlots getItemSlots() {
+        return this.itemSlots;
     }
 
     /**

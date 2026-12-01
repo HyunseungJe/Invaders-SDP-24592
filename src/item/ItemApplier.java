@@ -3,8 +3,8 @@ package item;
 import entity.item.Item;
 import entity.item.ItemEffectContext;
 
-/** Applies picked-up items immediately, routing timed ones through BuffManager. */
-public class ItemApplier implements ItemPickupReceiver {
+/** Applies items on use, routing timed effects through BuffManager. */
+public class ItemApplier {
 
     private final BuffManager buffManager;
     private final ItemEffectContext context;
@@ -15,16 +15,11 @@ public class ItemApplier implements ItemPickupReceiver {
         this.context = context;
     }
 
-    @Override
-    public boolean onItemPickedUp(final Item item) {
-        if (item == null) {
-            return false;
-        }
+    /** Returns whether the item took effect and can be consumed. */
+    public boolean use(final Item item) {
         if (item.isTimed()) {
-            this.buffManager.activate(item, this.context);
-        } else {
-            item.applyEffect(this.context);
+            return this.buffManager.activate(item, this.context);
         }
-        return true;
+        return item.applyEffect(this.context);
     }
 }

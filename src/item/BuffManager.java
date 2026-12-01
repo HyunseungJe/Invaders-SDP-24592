@@ -25,22 +25,25 @@ public class BuffManager {
         this.activeBuffs = new HashMap<>();
     }
 
-    /** Starts or refreshes a timed effect. Instant items are ignored. */
-    public void activate(final Item item, final ItemEffectContext context) {
+    /** Returns whether a timed effect started or was refreshed. */
+    public boolean activate(final Item item, final ItemEffectContext context) {
         if (item == null || !item.isTimed()) {
-            return;
+            return false;
         }
 
         Class<? extends Item> kind = item.getClass();
         ActiveBuff existing = this.activeBuffs.get(kind);
         if (existing != null
             && item.getReapplyPolicy() == Item.ReapplyPolicy.IGNORE) {
-            return;
+            return false;
         }
 
-        item.applyEffect(context);
+        if (!item.applyEffect(context)) {
+            return false;
+        }
         long expirationTime = System.currentTimeMillis() + item.getDuration();
         this.activeBuffs.put(kind, new ActiveBuff(item, expirationTime));
+        return true;
     }
 
     public void update(final ItemEffectContext context) {

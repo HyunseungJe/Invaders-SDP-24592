@@ -65,6 +65,7 @@ import hud.BuffHud;
 import entity.item.ItemEffectContext;
 import item.BuffManager;
 import item.ItemApplier;
+import item.ItemSlots;
 
 /**
  * Implements the game screen, where the action happens.
@@ -124,6 +125,8 @@ public class GameScreen extends Screen {
     private Set<BossBullet> bossBullets;
 
     private ItemManager itemManager;
+    private final ItemSlots itemSlots;
+    private ItemApplier itemApplier;
     private ItemDropper itemDropper;
     private BuffManager buffManager;
     private ItemEffectContext itemEffectContext;
@@ -137,8 +140,9 @@ public class GameScreen extends Screen {
     private Set<Grenade> grenades;
     /** Fragments of exploded grenades. */
     private Set<GrenadeFragment> fragments;
-    /** Prevents launching several grenades while holding G. */
-    private boolean grenadeKeyWasDown;
+    /** Previous frame's item key states, so holding a key acts only once. */
+    private boolean switchSlotKeyWasDown;
+    private boolean useSlotKeyWasDown;
 
     /** Player ship type selected before the stage started. */
     private ShipType shipType;
@@ -184,7 +188,7 @@ public class GameScreen extends Screen {
     private boolean levelFinished;
     /** Checks if a bonus life is received. */
     private boolean bonusLife;
-    /** Orbital Annihilator (Doomsday Laser), only available on level 7. */
+    /** Orbital Annihilator (Doomsday Laser), whose item drops on level 7. */
     private OrbitalAnnihilator annihilator;
     /** Last countdown number that played a sound. */
     private int lastCountdown = -1;
@@ -254,6 +258,7 @@ public class GameScreen extends Screen {
             this.playerStatus.gainLife();
         this.bulletsShot = gameState.getBulletsShot();
         this.shipsDestroyed = gameState.getShipsDestroyed();
+        this.itemSlots = gameState.getItemSlots();
     }
 
     /** Validates every wave before allocating a screen or changing active gameplay. */
@@ -294,15 +299,17 @@ public class GameScreen extends Screen {
         this.ship.setBaseColor(ShipCustomization.getColor());
         this.annihilator = new OrbitalAnnihilator();
         this.buffManager = new BuffManager();
-        this.itemEffectContext = new ItemEffectContext(this.ship, this.annihilator);
-        this.itemManager = new ItemManager(this.height,
-            new ItemApplier(this.buffManager, this.itemEffectContext));
+        this.itemEffectContext = new ItemEffectContext(this.ship,
+                this.annihilator, this::launchGrenade);
+        this.itemApplier = new ItemApplier(this.buffManager, this.itemEffectContext);
+        this.itemManager = new ItemManager(this.height, this.itemSlots);
         this.itemDropper = new ItemDropper(this.itemManager, this.level,
                 this.shipsDestroyed);
 
         this.grenades = new HashSet<Grenade>();
         this.fragments = new HashSet<GrenadeFragment>();
-        this.grenadeKeyWasDown = false;
+        this.switchSlotKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_Q);
+        this.useSlotKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_E);
 
         this.bonusEnemyManager = new BonusEnemyManager();
         this.screenFinishedCooldown = Core.getCooldown(SCREEN_CHANGE_INTERVAL);
@@ -395,15 +402,20 @@ public class GameScreen extends Screen {
         updatePlayerStatus();
 
         boolean countdownFinished = this.inputDelay.checkFinished();
+        boolean switchSlotKeyDown = inputManager.isKeyDown(KeyEvent.VK_Q);
+        boolean useSlotKeyDown = inputManager.isKeyDown(KeyEvent.VK_E);
         if (countdownFinished && !this.levelFinished) {
             updateRunTiming();
-            handlePlayerInput();
+            handlePlayerInput(switchSlotKeyDown && !this.switchSlotKeyWasDown,
+                    useSlotKeyDown && !this.useSlotKeyWasDown);
             updateWorld();
             updateItems();
             resolveCollisions();
         } else {
             manageGrenades(false);
         }
+        this.switchSlotKeyWasDown = switchSlotKeyDown;
+        this.useSlotKeyWasDown = useSlotKeyDown;
 
         cleanBullets();
         this.particleSystem.update();
@@ -471,13 +483,10 @@ public class GameScreen extends Screen {
         this.itemManager.update();
         this.buffManager.update(this.itemEffectContext);
 
-        if (!this.ship.isDestroyed()) {
+        if (!this.ship.isDestroyed())
             this.itemManager.checkCollisions(this.ship);
-            // A shield picked up this frame must clear slow before hazard collisions.
-            clearSlowIfEnergyShieldActive();
-        }
 
-        // A Chameleon Hull pickup or expiry can change the bounds after movement.
+        // A Chameleon Hull expiry can change the bounds after movement.
         clampShipPosition();
         clampBallPositionY();
     }
@@ -492,27 +501,21 @@ public class GameScreen extends Screen {
             manageAnnihilatorBeam();
     }
 
-    private void handlePlayerInput() {
-        boolean grenadePressed = readGrenadePress();
-        if (this.ship.isDestroyed()) {
-            this.annihilator.cancelCharge();
-        } else {
-            moveShipHorizontally();
-            firePlayerWeapon();
-            if (grenadePressed
-                    && this.ship.launchGrenade(this.grenades, GRENADE_DETONATION_Y))
-                AudioManager.playSFX("audio/sfx/item_grenade_launch.wav");
-
-            if (this.annihilator.handleChargeInput(
-                    inputManager.isKeyDown(KeyEvent.VK_SPACE), this.level)) {
-                this.ship.cancelBurst();
-            }
-            // A burst emits its pending rounds separately from a new shot.
-            // Check after Space handling so a new charge suppresses that burst.
-            if (!this.annihilator.isCharging())
-                this.bulletsShot += this.ship.updateBurst(this.bullets);
-        }
+    private void handlePlayerInput(final boolean switchSlot, final boolean useSlot) {
         this.annihilator.update();
+        if (switchSlot && !isItemKeyBoundElsewhere(KeyEvent.VK_Q))
+            this.itemSlots.selectNext();
+        if (this.ship.isDestroyed())
+            return;
+
+        if (useSlot && !isItemKeyBoundElsewhere(KeyEvent.VK_E)) {
+            this.itemSlots.useSelected(this.itemApplier);
+            clearSlowIfEnergyShieldActive();
+        }
+        moveShipHorizontally();
+        firePlayerWeapon();
+        if (!this.annihilator.isCharging())
+            this.bulletsShot += this.ship.updateBurst(this.bullets);
     }
 
     private void moveShipHorizontally() {
@@ -548,13 +551,11 @@ public class GameScreen extends Screen {
         }
     }
 
-    private boolean readGrenadePress() {
-        // A press during hit recovery is consumed while the ship cannot throw.
-        boolean keyDown = !isGrenadeKeyBoundElsewhere()
-                && inputManager.isKeyDown(KeyEvent.VK_G);
-        boolean pressed = keyDown && !this.grenadeKeyWasDown;
-        this.grenadeKeyWasDown = keyDown;
-        return pressed;
+    private boolean launchGrenade() {
+        if (!this.ship.launchGrenade(this.grenades, GRENADE_DETONATION_Y))
+            return false;
+        AudioManager.playSFX("audio/sfx/item_grenade_launch.wav");
+        return true;
     }
 
     /** Progression shared by official and custom stages. */
@@ -701,19 +702,12 @@ public class GameScreen extends Screen {
             // Assets are not initialized (e.g. screen-only tests): skip credits.
         }
 
-        // Item HUD: grenades left, active buffs and their time left.
-        drawManager.drawGrenadeCount(this, this.ship.getGrenadeCount());
+        drawManager.drawItemSlots(this.itemSlots);
         drawManager.drawBuffs(this, BuffHud.buildLines(
             this.buffManager.getActiveBuffsRemainingTime(),
             System.currentTimeMillis()));
 
-        // The Orbital Annihilator is shown only once it has been caught.
-        if (this.annihilator.isReady())
-            drawManager.drawAnnihilatorReady(this);
-        if (this.level == OrbitalAnnihilator.REQUIRED_LEVEL
-                && (this.annihilator.isReady()
-                        || this.annihilator.isCharging()
-                        || this.annihilator.isFiring()))
+        if (this.annihilator.isCharging() || this.annihilator.isFiring())
             drawManager.drawAnnihilatorGauge(
                     this,
                     this.annihilator.getChargeProgress());
@@ -993,6 +987,7 @@ public class GameScreen extends Screen {
         AudioManager.playSFX("audio/sfx/player_hit.wav");
 
         this.ship.destroy();
+        this.annihilator.cancelCharge();
         this.ship.triggerDamageFeedback();
         this.particleSystem.spawnPlayerExplosion(
                 this.ship.getPositionX() + this.ship.getWidth() / 2,
@@ -1169,7 +1164,7 @@ public class GameScreen extends Screen {
     public final GameState getGameState() {
         return new GameState(this.level, this.score,
                 this.playerStatus.getLives(),
-                this.bulletsShot, this.shipsDestroyed);
+                this.bulletsShot, this.shipsDestroyed, this.itemSlots);
     }
 
     /**
@@ -1412,15 +1407,11 @@ public class GameScreen extends Screen {
         }
     }
 
-    /**
-     * Checks whether the G key is also bound to movement or firing.
-     *
-     * @return True if G is used by another control.
-     */
-    private boolean isGrenadeKeyBoundElsewhere() {
-        return ControlsConfig.getKey(ControlsConfig.LEFT) == KeyEvent.VK_G
-                || ControlsConfig.getKey(ControlsConfig.RIGHT) == KeyEvent.VK_G
-                || ControlsConfig.getKey(ControlsConfig.FIRE) == KeyEvent.VK_G;
+    /** Preserves custom movement and fire bindings if they use an item key. */
+    private boolean isItemKeyBoundElsewhere(final int keyCode) {
+        return ControlsConfig.getKey(ControlsConfig.LEFT) == keyCode
+                || ControlsConfig.getKey(ControlsConfig.RIGHT) == keyCode
+                || ControlsConfig.getKey(ControlsConfig.FIRE) == keyCode;
     }
 
     /**

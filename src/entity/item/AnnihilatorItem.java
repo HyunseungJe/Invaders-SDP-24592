@@ -13,10 +13,13 @@ public class AnnihilatorItem extends Item {
     }
 
     @Override
-    public void applyEffect(final ItemEffectContext context) {
-        if (context != null && context.getAnnihilator() != null) {
-            context.getAnnihilator().arm();
+    public boolean applyEffect(final ItemEffectContext context) {
+        if (context == null || context.getAnnihilator() == null
+                || !context.getAnnihilator().trigger()) {
+            return false;
         }
+        context.getShip().cancelBurst();
+        return true;
     }
 
     @Override

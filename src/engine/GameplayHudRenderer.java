@@ -9,7 +9,9 @@ import entity.Grenade;
 import entity.GrenadeFragment;
 import entity.Ship;
 import entity.item.ClusterGrenadeItem;
+import entity.item.Item;
 import hud.FloatingScoreHud;
+import item.ItemSlots;
 import screen.Screen;
 import vfx.Icon;
 import vfx.Particle;
@@ -215,14 +217,22 @@ final class GameplayHudRenderer {
         }
     }
 
-    void drawGrenadeCount(final int grenades) {
-        if (grenades <= 0) {
-            return;
-        }
+    void drawItemSlots(final ItemSlots slots) {
         Graphics graphics = context.graphics();
-        graphics.setFont(context.regularFont());
-        graphics.setColor(Color.ORANGE);
-        graphics.drawString("GRENADE [G] x" + grenades, 10, 55);
+        graphics.setFont(context.regularFont().deriveFont(11f));
+        graphics.setColor(Color.WHITE);
+        graphics.drawString("Q Switch   E Use", 10, 53);
+        for (int i = 0; i < ItemSlots.CAPACITY; i++) {
+            boolean selected = i == slots.getSelectedIndex();
+            Item item = slots.getItem(i);
+            String name = item == null ? "Empty" : item.getName();
+            int y = 68 + 14 * i;
+            graphics.setColor(selected ? Color.ORANGE : Color.LIGHT_GRAY);
+            if (selected) {
+                graphics.drawString(">", 10, y);
+            }
+            graphics.drawString((i + 1) + "  " + name, 23, y);
+        }
     }
 
     void drawBuffs(final Screen screen, final List<String> lines) {
@@ -235,12 +245,6 @@ final class GameplayHudRenderer {
             graphics.drawString(line, screen.getWidth() - textWidth - 10, y);
             y += 20;
         }
-    }
-
-    void drawAnnihilatorReady(final Screen screen) {
-        boolean blink = (System.currentTimeMillis() / 300) % 2 == 0;
-        context.graphics().setColor(blink ? Color.RED : Color.WHITE);
-        context.drawCenteredRegularString(screen, "HOLD SPACE = LASER", 78);
     }
 
     void drawShield(final Entity ship) {

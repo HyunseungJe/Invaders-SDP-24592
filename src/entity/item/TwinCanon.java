@@ -4,7 +4,7 @@ import engine.DrawManager.SpriteType;
 
 /**
  * Twin Cannon item (double barrel).
- * When collected by the ship, the single shot is replaced by a parallel
+ * When used, the single shot is replaced by a parallel
  * volley of two bullets for 15 seconds. The timer is handled by the
  * BuffManager, and the buff expires immediately if the player loses a life.
  *
@@ -39,8 +39,9 @@ public class TwinCanon extends Item {
     }
 
     @Override
-    public void applyEffect(final ItemEffectContext context) {
+    public boolean applyEffect(final ItemEffectContext context) {
         context.getShip().setTwinCannonActive(true);
+        return true;
     }
 
     @Override
