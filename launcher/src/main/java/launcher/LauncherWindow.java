@@ -6,7 +6,6 @@ import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.util.Properties;
@@ -36,7 +35,7 @@ final class LauncherWindow {
     }
 
     void open() {
-        view.prereleases.setSelected(options.prereleases() || savedPrereleases());
+        view.prereleases.setSelected(options.prereleases() || LauncherPreferences.prereleases(installation.directory));
         view.prereleases.addActionListener(event -> check());
         view.refresh.addActionListener(event -> check());
         view.play.addActionListener(event -> play());
@@ -133,14 +132,6 @@ final class LauncherWindow {
 
     private static String message(Exception error) {
         return error.getMessage() == null ? error.toString() : error.getMessage();
-    }
-
-    private boolean savedPrereleases() {
-        Properties values = new Properties();
-        try (InputStream input = Files.newInputStream(installation.directory.resolve("settings.properties"))) {
-            values.load(input);
-            return Boolean.parseBoolean(values.getProperty("prereleases"));
-        } catch (IOException e) { return false; }
     }
 
     private void savePrereleases(boolean value) throws IOException {

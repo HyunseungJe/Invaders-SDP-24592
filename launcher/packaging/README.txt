@@ -12,9 +12,11 @@ Connect to the internet on the first run to install the game from GitHub Release
 Enable Include pre-releases to install a release candidate when no stable release
 is available. Later runs can play an installed game offline.
 
-Game updates replace only the cached game JAR and preserve saved progress.
-The launcher and its bundled Java are updated by downloading a new launcher
-package. Existing launcher installations and saves are reused.
+Game and compatible launcher JAR updates are installed automatically and preserve
+saved progress. Failed launcher updates use a verified cached or bundled version.
+Older installations need a one-time upgrade to a bootstrap-enabled package.
+Bootstrap, native executable and bundled Java changes still require downloading
+a new package. Keep the same game-data directory to reuse saves and settings.
 
 The full game ZIP remains available for offline installation with Java 17+.
 The runtime's legal directory contains its license notices.

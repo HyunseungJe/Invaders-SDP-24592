@@ -31,7 +31,8 @@ tasks.named('processResources') {
 tasks.named('jar', Jar) {
     archiveFileName = 'space-invaders-launcher.jar'
     manifest {
-        attributes 'Main-Class': 'launcher.Launcher', 'Implementation-Version': project.version
+        attributes 'Main-Class': 'launcher.Bootstrap', 'Implementation-Version': project.version,
+                'Launcher-Protocol': '1', 'Launcher-Java': '17'
     }
     // Keep the launcher runnable with java -jar, independently of the game's JAR.
     from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {

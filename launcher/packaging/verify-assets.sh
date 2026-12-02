@@ -26,3 +26,14 @@ for asset in "${assets[@]}"; do
   }
   sha256sum --check --strict "$asset.sha256"
 done
+
+# Unfold manifest continuation lines before checking the bootstrap payload contract.
+manifest=$(unzip -p space-invaders-launcher.jar META-INF/MANIFEST.MF | tr -d '\r' |
+  awk '/^ / { line = line substr($0, 2); next } NR > 1 { print line } { line = $0 } END { print line }')
+for attribute in "Main-Class: launcher.Bootstrap" "Implementation-Version: $version" \
+  "Launcher-Protocol: 1" "Launcher-Java: 17"; do
+  grep -Fxq "$attribute" <<< "$manifest" || {
+    echo "Invalid launcher manifest: $attribute" >&2
+    exit 1
+  }
+done

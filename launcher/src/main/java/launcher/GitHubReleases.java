@@ -12,6 +12,9 @@ import java.util.Optional;
 final class GitHubReleases {
     record Asset(String name, URI url, long size) { }
     record Release(ReleaseVersion version, Asset game, Asset checksum, boolean jar) { }
+    record LauncherRelease(ReleaseVersion version, Asset launcher, Asset checksum) { }
+
+    private interface Decoder<T> { T decode(JsonObject json) throws IOException; }
 
     private final Transfer transfer;
     private final URI releases;
@@ -29,13 +32,21 @@ final class GitHubReleases {
     }
 
     Optional<Release> latest(boolean prereleases) throws IOException {
+        return latest(prereleases, GitHubReleases::decode);
+    }
+
+    Optional<LauncherRelease> latestLauncher(boolean prereleases) throws IOException {
+        return latest(prereleases, GitHubReleases::decodeLauncher);
+    }
+
+    private <T> Optional<T> latest(boolean prereleases, Decoder<T> decoder) throws IOException {
         try {
             if (!prereleases) {
                 try {
                     JsonObject json = JsonParser.parseString(transfer.text(
                             URI.create(releases + "/latest"), 4 * 1024 * 1024)).getAsJsonObject();
                     if (!eligible(json, false)) throw new IOException("The latest release has no supported stable version tag.");
-                    return Optional.of(decode(json));
+                    return Optional.ofNullable(decoder.decode(json));
                 } catch (Transfer.HttpFailure e) {
                     if (e.status == 404) return Optional.empty();
                     throw e;
@@ -52,7 +63,7 @@ final class GitHubReleases {
                         newest = json;
                     }
                 }
-                if (entries.size() < 100) return newest == null ? Optional.empty() : Optional.of(decode(newest));
+                if (entries.size() < 100) return newest == null ? Optional.empty() : Optional.ofNullable(decoder.decode(newest));
             }
             throw new IOException("Too many release pages. Try the stable update channel.");
         } catch (com.google.gson.JsonParseException | IllegalArgumentException | IllegalStateException | NullPointerException e) {
@@ -93,5 +104,22 @@ final class GitHubReleases {
         if (game == null || checksum == null) throw new IOException("The release "
                 + (jar ? "JAR" : "ZIP") + " or SHA-256 checksum is missing.");
         return new Release(version, game, checksum, jar);
+    }
+
+    private static LauncherRelease decodeLauncher(JsonObject json) throws IOException {
+        String name = "space-invaders-launcher.jar";
+        java.util.Map<String, Asset> assets = new java.util.HashMap<>();
+        for (JsonElement entry : json.getAsJsonArray("assets")) {
+            JsonObject asset = entry.getAsJsonObject();
+            String assetName = asset.get("name").getAsString();
+            if (assetName.equals(name) || assetName.equals(name + ".sha256")) {
+                Asset parsed = new Asset(assetName, URI.create(asset.get("browser_download_url").getAsString()),
+                        asset.get("size").getAsLong());
+                if (assets.putIfAbsent(assetName, parsed) != null) throw new IOException("Duplicate release asset: " + assetName);
+            }
+        }
+        if (assets.isEmpty()) return null;
+        if (assets.size() != 2) throw new IOException("The launcher JAR or SHA-256 checksum is missing.");
+        return new LauncherRelease(version(json), assets.get(name), assets.get(name + ".sha256"));
     }
 }

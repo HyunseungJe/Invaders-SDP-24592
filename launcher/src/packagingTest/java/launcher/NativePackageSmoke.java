@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
@@ -83,11 +84,86 @@ public final class NativePackageSmoke {
             try (Installation installation = new Installation(data, REPOSITORY)) {
                 require(installation.current().orElseThrow().version().equals("0.0.1-smoke"), "Cache version changed");
             }
+            checkLauncherRecovery(work, image, executable, data, windows, mac);
+            require(Files.readString(saves.resolve("scores")).equals("saved-score\n"), "Launcher recovery changed scores");
+            require(Files.readString(saves.resolve("player_assets.properties")).equals("credits=123\n"), "Launcher recovery changed purchases");
             System.out.println("Native package smoke passed: " + archive.getFileName());
             System.out.println("Logs and isolated data: " + work);
         } finally {
             if (mounted) command(work, List.of("/usr/bin/hdiutil", "detach", mount.toString()));
         }
+    }
+
+    private static void checkLauncherRecovery(Path work, Path image, Path executable, Path data,
+            boolean windows, boolean mac) throws Exception {
+        Path bundled = image.resolve(windows ? "app/space-invaders-launcher.jar"
+                : mac ? "Contents/app/space-invaders-launcher.jar" : "lib/app/space-invaders-launcher.jar");
+        String originalHash = Installation.digest(bundled);
+        String originalVersion;
+        try (JarFile jar = new JarFile(bundled.toFile())) {
+            originalVersion = jar.getManifest().getMainAttributes().getValue("Implementation-Version");
+        }
+        LauncherCache.validate(bundled, originalVersion);
+        try (LauncherCache cache = new LauncherCache(data, REPOSITORY)) {
+            require(cache.current().orElseThrow().version().equals(originalVersion), "Bootstrap did not activate the bundled launcher");
+        }
+
+        Path newer = launcherFixture(work, bundled, "999.0.0", false);
+        LauncherCache.Version upgraded;
+        try (LauncherCache cache = new LauncherCache(data, REPOSITORY)) {
+            upgraded = cache.cache(newer, "999.0.0");
+            cache.activate(upgraded);
+        }
+        run(work, executable, 0, "--offline", "--play", "--data-dir", data.toString());
+        try (LauncherCache cache = new LauncherCache(data, REPOSITORY)) {
+            require(cache.current().orElseThrow().equals(upgraded), "New launcher did not complete its startup handshake");
+        }
+
+        Path broken = launcherFixture(work, bundled, "999.0.1", true);
+        LauncherCache.Version failed;
+        try (LauncherCache cache = new LauncherCache(data, REPOSITORY)) {
+            failed = cache.cache(broken, "999.0.1");
+            cache.activate(failed);
+        }
+        run(work, executable, 0, "--offline", "--check-only", "--data-dir", data.toString());
+        try (LauncherCache cache = new LauncherCache(data, REPOSITORY)) {
+            require(cache.current().orElseThrow().equals(upgraded), "Failed startup did not restore the previous launcher");
+            require(cache.rejected(failed.sha256()), "Failed launcher was not quarantined");
+        }
+        Files.writeString(upgraded.jar(), "damaged launcher cache");
+        run(work, executable, 0, "--offline", "--check-only", "--data-dir", data.toString());
+        try (LauncherCache cache = new LauncherCache(data, REPOSITORY)) {
+            require(cache.current().orElseThrow().version().equals(originalVersion), "Damaged cache did not recover the bundled launcher");
+        }
+        require(Installation.digest(bundled).equals(originalHash), "Self-update changed the installed application package");
+    }
+
+    private static Path launcherFixture(Path work, Path bundled, String version, boolean broken) throws IOException {
+        Path result = work.resolve("launcher-" + version + ".jar");
+        try (JarFile source = new JarFile(bundled.toFile())) {
+            Manifest manifest = new Manifest(source.getManifest());
+            manifest.getMainAttributes().putValue("Implementation-Version", version);
+            try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(result), manifest)) {
+                var entries = source.entries();
+                while (entries.hasMoreElements()) {
+                    var entry = entries.nextElement();
+                    if (entry.getName().equals("META-INF/MANIFEST.MF")) continue;
+                    output.putNextEntry(new JarEntry(entry.getName()));
+                    if (entry.getName().equals("launcher/Launcher.class") && broken) {
+                        output.write(new byte[] { 0, 1, 2, 3 });
+                    } else if (entry.getName().equals("launcher.properties")) {
+                        Properties values = new Properties();
+                        try (var input = source.getInputStream(entry)) { values.load(input); }
+                        values.setProperty("bundledVersion", version);
+                        values.store(output, "Launcher fixture");
+                    } else {
+                        try (var input = source.getInputStream(entry)) { input.transferTo(output); }
+                    }
+                    output.closeEntry();
+                }
+            }
+        }
+        return result;
     }
 
     private static String run(Path work, Path executable, int expected, String... args) throws Exception {

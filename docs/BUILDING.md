@@ -43,7 +43,7 @@ Run a task with `.\gradlew.bat <task>` on Windows or `sh ./gradlew <task>` on ma
 | `spotlessCheck` | Invaders - Format Check | Check whitespace without changing files |
 | `spotlessApply` | Invaders - Format | Apply whitespace cleanup |
 | `releaseAssets` | — | Stage the full ZIP, game JAR, launcher JAR, and checksums in `build/release/common/` |
-| `:launcher:test` | — | Run launcher update, installation, and child-process regression tests |
+| `:launcher:test` | — | Run bootstrap self-update, game installation, and child-process regression tests |
 | `:launcher:nativePackage` | — | Build a native launcher with the host's Java 17 runtime |
 | `:launcher:nativeSmokeTest` | — | Build, extract, and test the host's native package without system Java |
 
@@ -67,7 +67,7 @@ To run one suite, use `test --tests "engine.FileManagerTest"` for JUnit or `smok
 
 For the latest `main` build, open the successful **Java 17 Gradle build** run on the repository's **Actions** page and download the `main-<commit SHA>` artifact. It contains the full `space-invaders-main-<short SHA>.zip`, game JAR, standalone launcher JAR, and four native packages, each with a checksum, and is available for seven days. Pull request runs build and test packages without uploading distributable assets. Tagged builds are available on the repository's **Releases** page.
 
-Extract the game ZIP and run `Launch.bat` on Windows, `Launch.command` on macOS, or `sh launch.sh` on Linux/macOS. Java 17 or later must be installed. Release ZIPs check GitHub Releases and update the game JAR before you press **Play**. A main ZIP always selects its bundled commit without checking for releases, even when another build is already cached. `java -jar space-invaders-launcher.jar` also works on all three platforms. The existing `bin/space-invaders` scripts run the bundled game directly without updating.
+Extract the game ZIP and run `Launch.bat` on Windows, `Launch.command` on macOS, or `sh launch.sh` on Linux/macOS. Java 17 or later must be installed. Release ZIPs check GitHub Releases for compatible launcher updates, then update the game JAR before you press **Play**. A main ZIP always uses its bundled launcher and game without checking for releases, even when another build is already cached. `java -jar space-invaders-launcher.jar` also works on all three platforms. The existing `bin/space-invaders` scripts run the bundled game directly without updating.
 
 Native packages include Java and install the game on their first online run. Their game version follows the release channel, including when the package comes from a main build. Use the full main ZIP to verify that particular commit. See [Launcher](LAUNCHER.md) for native startup paths and package limitations.
 
@@ -87,7 +87,9 @@ sh ./gradlew :launcher:nativeSmokeTest -PreleaseVersion=0.3.0-rc1
 
 The host's archive and checksum are written to `launcher/build/distributions/`. Packaging sources and shared asset tasks live in `launcher/packaging/`. The runtime retains `bin/java` for the separate game JVM and includes the Java SE modules, EC provider, compatibility APIs, and locale data. Windows packaging merges a [UTF-8 process-code-page setting](https://learn.microsoft.com/en-us/windows/apps/design/globalizing/use-utf8-code-page) into both launcher executables and the bundled `java.exe`/`javaw.exe`, preserving their existing manifest settings. This supports installation and data paths outside the system code page on Windows 10 version 1903 or later without changing the system locale. Only the packaged copies are modified. Java 17's separate JAR-loader limitation for supplementary characters such as emoji still applies; see [Launcher](LAUNCHER.md).
 
-Native package tests extract the actual archive into a path containing spaces, Korean, Chinese and Hebrew characters, remove system Java from the launched process environment, and check the executable and child JVM with an absolute Unicode data path. Logs are under `launcher/build/native-smoke/`. Code signing, notarization, and automatic launcher/runtime replacement are outside this packaging workflow.
+Native package tests extract the actual archive into a path containing spaces, Korean, Chinese and Hebrew characters, remove system Java from the launched process environment, and check the executable and child JVM with an absolute Unicode data path. They also verify a newer launcher payload, startup-failure fallback and recovery from a corrupt launcher cache. Logs are under `launcher/build/native-smoke/`. Code signing, notarization, and automatic bootstrap/native-wrapper/runtime replacement remain outside this packaging workflow.
+
+The launcher JAR's manifest starts `launcher.Bootstrap` and declares its release version, bootstrap protocol and Java compatibility. No additional release asset is needed: compatible updates use the existing launcher JAR and SHA-256 pair. The installed JAR remains the bootstrap and bundled fallback; downloaded payloads run from the per-user launcher cache. See [Launcher self-updates](LAUNCHER.md#launcher-self-updates) for the protocol and one-time migration.
 
 Native package metadata uses the numeric release version without its RC suffix; non-release builds use `1.0.0`. macOS requires a positive major component, so its internal bundle version adds one to the release's major version (`0.3.0-rc1` becomes `1.3.0`). Archive filenames, launcher metadata, and game update comparisons retain the original version.
 

@@ -7,7 +7,7 @@ macOS:   open Launch.command, or run: sh launch.sh
 Linux:   run: sh launch.sh
 Any OS:  java -jar space-invaders-launcher.jar
 
-Release ZIPs check GitHub Releases when the launcher opens. Press Play when ready.
+Release ZIPs check for launcher updates, then game updates. Press Play when ready.
 If you are offline, the bundled or previously installed game can still run.
 Enable "Include pre-releases" to receive release candidates.
 
@@ -19,7 +19,11 @@ selection and recovery history, along with the shared saves.
 The launcher downloads the game JAR and verifies its SHA-256 checksum. Older
 releases without JAR assets use the release ZIP instead. Saves stay outside the
 version directories, and a failed update leaves the installed game available.
-Update the launcher itself by downloading a new launcher JAR or distribution.
+This launcher checks for compatible launcher JAR updates on startup. Failed
+updates use a verified cached or bundled launcher and keep saved progress.
+Older installations need a one-time download of a bootstrap-enabled package.
+Changes to the bootstrap, native executable or Java runtime still need a new
+package. Keep the same game-data directory when upgrading.
 
 Separate native launcher packages include Java for Windows, macOS, and Linux.
 They install the game on the first online run and reuse the same saved progress.
