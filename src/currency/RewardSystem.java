@@ -29,7 +29,7 @@ import java.util.Map;
 public class RewardSystem {
 
     /** Level-completion reward used until setBaseLevelReward() changes it. */
-    private static final int DEFAULT_LEVEL_REWARD = 100;
+    private static final int DEFAULT_LEVEL_REWARD = 10;
 
     /** Player assets that receive the pending rewards when settle() succeeds. */
     private final PlayerAssets playerAssets;
@@ -65,12 +65,12 @@ public class RewardSystem {
 
     /** Campaign classifications and legacy names; each defeat pays the full amount. */
     private void initializeDefaultRewards() {
-        enemyRewards.put("A", 10);
-        enemyRewards.put("B", 15);
-        enemyRewards.put("C", 20);
-        enemyRewards.put("BONUS", 20);
-        enemyRewards.put("BOSS_A", 50);
-        enemyRewards.put("BOSS_B", 50);
+        enemyRewards.put("A", 1);
+        enemyRewards.put("B", 2);
+        enemyRewards.put("C", 3);
+        enemyRewards.put("BONUS", 5);
+        enemyRewards.put("BOSS_A", 15);
+        enemyRewards.put("BOSS_B", 15);
         enemyRewards.put("BASIC", 10);
         enemyRewards.put("FAST", 25);
         enemyRewards.put("TANK", 50);

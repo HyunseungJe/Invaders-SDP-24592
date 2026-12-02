@@ -57,8 +57,8 @@ class CampaignRewardsTest {
         events.publish(new LevelCompletedEvent(2, GameplayConfig.HARD));
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertArrayEquals(paid, Files.readAllBytes(save));
-        assertEquals(100, assets.getBalance());
-        assertEquals(100, files.loadPlayerAssets(save).getBalance());
+        assertEquals(10, assets.getBalance());
+        assertEquals(10, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -66,8 +66,8 @@ class CampaignRewardsTest {
         clear(1, GameplayConfig.NORMAL);
         clear(2, GameplayConfig.HARD);
         clear(1, GameplayConfig.EASY);
-        assertEquals(350, assets.getBalance());
-        assertEquals(350, files.loadPlayerAssets(save).getBalance());
+        assertEquals(35, assets.getBalance());
+        assertEquals(35, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -83,26 +83,27 @@ class CampaignRewardsTest {
 
     @Test
     void failedSaveRetryIncludesPurchaseWithoutPayingAgain() throws Exception {
+        assertTrue(assets.restore(new PlayerAssetsState(90, null, null)));
         Files.createDirectory(save);
         Path blocker = Files.createFile(save.resolve("blocker"));
         clear(1, GameplayConfig.HARD);
-        assertEquals(200, assets.getBalance());
+        assertEquals(110, assets.getBalance());
         assertEquals(SettlementResult.SAVE_FAILED, rewards.getLastResult());
         assertEquals(SettlementResult.SAVE_FAILED, rewards.retryPendingRewards());
 
         ShopController shop = ShopTestFixtures.upgradeController(assets,
-                new ShopTestFixtures.SaveFile(files, save));
+            new ShopTestFixtures.SaveFile(files, save));
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
         assertEquals(ShopController.SaveStatus.FAILED, shop.getSaveStatus());
-        assertEquals(100, assets.getBalance());
+        assertEquals(10, assets.getBalance());
         Files.delete(blocker);
         Files.delete(save);
 
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
-        assertEquals(100, assets.getBalance());
+        assertEquals(10, assets.getBalance());
         PlayerAssetsState saved = files.loadPlayerAssets(save);
-        assertEquals(100, saved.getBalance());
+        assertEquals(10, saved.getBalance());
         assertTrue(saved.getUnlockedContentIds().contains(PermanentUpgrade.HULL.getProductId(1)));
     }
 
@@ -116,8 +117,8 @@ class CampaignRewardsTest {
         Files.delete(save);
         clear(2, GameplayConfig.NORMAL);
         assertEquals(SettlementResult.SUCCESS, rewards.getLastResult());
-        assertEquals(150, assets.getBalance());
-        assertEquals(150, files.loadPlayerAssets(save).getBalance());
+        assertEquals(15, assets.getBalance());
+        assertEquals(15, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -134,15 +135,14 @@ class CampaignRewardsTest {
         assertArrayEquals(original, Files.readAllBytes(save));
 
         ShopController shop = ShopTestFixtures.upgradeController(assets,
-                new ShopTestFixtures.SaveFile(files, save));
+            new ShopTestFixtures.SaveFile(files, save));
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
-        assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(2)));
-        assertEquals(Integer.MAX_VALUE - 350, assets.getBalance());
+        assertEquals(Integer.MAX_VALUE - 100, assets.getBalance());
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
-        assertEquals(Integer.MAX_VALUE, assets.getBalance());
-        assertEquals(Integer.MAX_VALUE, files.loadPlayerAssets(save).getBalance());
+        assertEquals(Integer.MAX_VALUE - 65, assets.getBalance());
+        assertEquals(Integer.MAX_VALUE - 65, files.loadPlayerAssets(save).getBalance());
         assertTrue(files.loadPlayerAssets(save).getUnlockedContentIds()
-                .contains(PermanentUpgrade.HULL.getProductId(2)));
+            .contains(PermanentUpgrade.HULL.getProductId(1)));
     }
 }

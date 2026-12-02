@@ -88,30 +88,30 @@ class CampaignEnemyRewardIntegrationTest {
             screen.initialize();
             defeatOnlyEnemy(screen);
             assertEquals(200, assets.getBalance());
-            assertEquals(20, rewards.getPendingCurrency());
+            assertEquals(3, rewards.getPendingCurrency());
             whilePlaying[0] = Core.getAssetHudSnapshot();
-            assertEquals(220, whilePlaying[0].getCredits());
-            assertEquals(220, Core.getAssetHudSnapshot().getCredits());
+            assertEquals(203, whilePlaying[0].getCredits());
+            assertEquals(203, Core.getAssetHudSnapshot().getCredits());
             assertFalse(Files.exists(save), "HUD reads must not save or settle rewards.");
             call(screen, "advanceStageIfReady");
             assertTrue(screen.isStageCleared());
-            assertEquals(220, Core.getAssetHudSnapshot().getCredits(),
-                    "The stage-clear bonus is hidden during the end delay.");
+            assertEquals(203, Core.getAssetHudSnapshot().getCredits(),
+                "The stage-clear bonus is hidden during the end delay.");
             assertEquals(200, assets.getBalance());
         });
-        assertEquals(320, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(213, Core.getAssetHudSnapshot().getCredits());
         assertEquals(0, rewards.getPendingCurrency());
-        assertEquals(320, files.loadPlayerAssets(save).getBalance());
+        assertEquals(213, files.loadPlayerAssets(save).getBalance());
         assertEquals(200, before.getCredits());
-        assertEquals(220, whilePlaying[0].getCredits());
+        assertEquals(203, whilePlaying[0].getCredits());
 
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
         PlayerAssets reloaded = new PlayerAssets();
         assertTrue(reloaded.restore(files.loadPlayerAssets(save)));
         swapCore("shopController", ShopTestFixtures.upgradeController(reloaded,
-                new ShopTestFixtures.SaveFile(files, save)));
+            new ShopTestFixtures.SaveFile(files, save)));
         swapCore("campaignRewards", new CampaignRewards(reloaded, files, save));
-        assertEquals(220, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(113, Core.getAssetHudSnapshot().getCredits());
         assertTrue(reloaded.isUnlocked(PermanentUpgrade.HULL.getProductId(1)));
     }
 
@@ -123,10 +123,10 @@ class CampaignEnemyRewardIntegrationTest {
             screen.getPlayerStatus().takeDamage(screen.getPlayerStatus().getLives());
             call(screen, "advanceStageIfReady");
             assertFalse(screen.isStageCleared());
-            assertEquals(220, Core.getAssetHudSnapshot().getCredits());
+            assertEquals(203, Core.getAssetHudSnapshot().getCredits());
         });
-        assertEquals(220, assets.getBalance());
-        assertEquals(220, files.loadPlayerAssets(save).getBalance());
+        assertEquals(203, assets.getBalance());
+        assertEquals(203, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -137,14 +137,14 @@ class CampaignEnemyRewardIntegrationTest {
             defeatOnlyEnemy(screen);
             throw new IllegalStateException("screen stopped");
         }));
-        assertEquals(220, assets.getBalance());
+        assertEquals(203, assets.getBalance());
         game.getGameplayEvents().publish(new EnemyDefeatedEvent("campaign", "late", DefeatedEnemyType.BOSS_B));
-        assertEquals(220, Core.getAssetHudSnapshot().getCredits());
-        assertEquals(220, files.loadPlayerAssets(save).getBalance());
+        assertEquals(203, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(203, files.loadPlayerAssets(save).getBalance());
     }
 
     @ParameterizedTest
-    @CsvSource({"3,50", "5,50"})
+    @CsvSource({"3,15", "5,15"})
     void bossRewardAppearsBeforeCompletionAndPaysOnlyOnce(int level, int bossReward) throws Exception {
         Core.runCampaignStage(stage(level, 1), rewards, screen -> {
             screen.initialize();
@@ -154,15 +154,15 @@ class CampaignEnemyRewardIntegrationTest {
             damageBoss(screen, health);
             damageBoss(screen, health);
             manager.sync();
-            assertEquals(220 + bossReward, Core.getAssetHudSnapshot().getCredits());
+            assertEquals(203 + bossReward, Core.getAssetHudSnapshot().getCredits());
             assertEquals(200, assets.getBalance());
             set(screen, "bossExplosionCooldown", Core.getCooldown(0));
             call(screen, "advanceStageIfReady");
             assertTrue(screen.isStageCleared());
-            assertEquals(220 + bossReward, Core.getAssetHudSnapshot().getCredits());
+            assertEquals(203 + bossReward, Core.getAssetHudSnapshot().getCredits());
         });
-        assertEquals(320 + bossReward, assets.getBalance());
-        assertEquals(320 + bossReward, files.loadPlayerAssets(save).getBalance());
+        assertEquals(213 + bossReward, assets.getBalance());
+        assertEquals(213 + bossReward, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test

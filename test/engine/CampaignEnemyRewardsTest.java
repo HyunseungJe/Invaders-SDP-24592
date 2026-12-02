@@ -40,9 +40,9 @@ class CampaignEnemyRewardsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"A,10", "B,15", "C,20", "BONUS,20", "BOSS_A,50", "BOSS_B,50"})
+    @CsvSource({"A,1", "B,2", "C,3", "BONUS,5", "BOSS_A,15", "BOSS_B,15"})
     void eachTypeIsVisibleWhilePlayingAndSavedAfterAnUnclearedStage(
-            DefeatedEnemyType type, int amount) throws Exception {
+        DefeatedEnemyType type, int amount) throws Exception {
         GameplayEventPublisher events = new GameplayEventPublisher();
         try (CampaignRewards.StageSubscription stage = rewards.subscribe(events, 1)) {
             defeat(events, "one", type);
@@ -62,9 +62,9 @@ class CampaignEnemyRewardsTest {
             defeat(events, "BOSS_B:not-a-uuid", DefeatedEnemyType.A);
             defeat(events, "BOSS_B:not-a-uuid", DefeatedEnemyType.BOSS_B);
             events.publish(new EnemyDefeatedEvent("campaign", "A:legacy"));
-            assertEquals(10, rewards.getPendingCurrency());
+            assertEquals(1, rewards.getPendingCurrency());
         }
-        assertEquals(10, assets.getBalance());
+        assertEquals(1, assets.getBalance());
     }
 
     @Test
@@ -80,7 +80,7 @@ class CampaignEnemyRewardsTest {
             defeat(second, "same", DefeatedEnemyType.A);
             defeat(second, "next", DefeatedEnemyType.B);
         }
-        assertEquals(25, assets.getBalance());
+        assertEquals(3, assets.getBalance());
 
         rewards.startRun("new-run");
         GameplayEventPublisher nextRun = new GameplayEventPublisher();
@@ -88,7 +88,7 @@ class CampaignEnemyRewardsTest {
             defeat(nextRun, "late", DefeatedEnemyType.BOSS_B);
             nextRun.publish(new EnemyDefeatedEvent("new-run", "same", DefeatedEnemyType.A));
         }
-        assertEquals(35, assets.getBalance());
+        assertEquals(4, assets.getBalance());
     }
 
     @Test
@@ -118,16 +118,16 @@ class CampaignEnemyRewardsTest {
             events.publish(new LevelCompletedEvent(1, GameplayConfig.NORMAL));
             events.publish(new LevelCompletedEvent(1, GameplayConfig.HARD));
             defeat(events, "late", DefeatedEnemyType.BOSS_B);
-            assertEquals(20, rewards.getPendingCurrency());
+            assertEquals(3, rewards.getPendingCurrency());
             assertEquals(0, assets.getBalance());
             assertFalse(Files.exists(save));
         }
         stage.close();
         defeat(events, "after-exit", DefeatedEnemyType.BOSS_B);
         events.publish(new LevelCompletedEvent(1, GameplayConfig.HARD));
-        assertEquals(120, assets.getBalance());
+        assertEquals(13, assets.getBalance());
         assertEquals(0, rewards.getPendingCurrency());
-        assertEquals(120, files.loadPlayerAssets(save).getBalance());
+        assertEquals(13, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -144,7 +144,7 @@ class CampaignEnemyRewardsTest {
 
     @Test
     void saveRetryPreservesAPurchaseWithoutPayingDefeatsAgain() throws Exception {
-        assertTrue(assets.restore(new PlayerAssetsState(80, null, null)));
+        assertTrue(assets.restore(new PlayerAssetsState(95, null, null)));
         Files.createDirectory(save);
         Path blocker = Files.createFile(save.resolve("blocker"));
         GameplayEventPublisher events = new GameplayEventPublisher();
@@ -175,20 +175,20 @@ class CampaignEnemyRewardsTest {
             defeat(first, "enemy", DefeatedEnemyType.A);
             first.publish(new LevelCompletedEvent(1, GameplayConfig.EASY));
         }
-        assertEquals(60, rewards.getPendingCurrency());
+        assertEquals(6, rewards.getPendingCurrency());
         assertEquals(SettlementResult.SETTLEMENT_FAILED, rewards.getLastResult());
         rewards.startRun("new-run");
         GameplayEventPublisher next = new GameplayEventPublisher();
         try (CampaignRewards.StageSubscription stage = rewards.subscribe(next, 1)) {
             next.publish(new EnemyDefeatedEvent("new-run", "enemy", DefeatedEnemyType.A));
         }
-        assertEquals(70, rewards.getPendingCurrency());
+        assertEquals(7, rewards.getPendingCurrency());
         assertEquals(Integer.MAX_VALUE, assets.getBalance());
         assertFalse(Files.exists(save));
         assertEquals(PurchaseResult.SUCCESS, shop().purchase(PermanentUpgrade.HULL.getProductId(1)));
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertEquals(0, rewards.getPendingCurrency());
-        assertEquals(Integer.MAX_VALUE - 30, files.loadPlayerAssets(save).getBalance());
+        assertEquals(Integer.MAX_VALUE - 93, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -202,17 +202,17 @@ class CampaignEnemyRewardsTest {
             defeat(events, "boss", DefeatedEnemyType.BOSS_A);
             defeat(events, "queued", DefeatedEnemyType.A);
             defeat(events, "queued", DefeatedEnemyType.A);
-            assertEquals((long) Integer.MAX_VALUE + 10, rewards.getPendingCurrency());
+            assertEquals((long) Integer.MAX_VALUE + 1, rewards.getPendingCurrency());
             assertEquals(0, assets.getBalance());
         }
         assertEquals(Integer.MAX_VALUE, assets.getBalance());
-        assertEquals(10, rewards.getPendingCurrency());
+        assertEquals(1, rewards.getPendingCurrency());
         assertEquals(SettlementResult.SETTLEMENT_FAILED, rewards.getLastResult());
         assertEquals(PurchaseResult.SUCCESS, shop().purchase(PermanentUpgrade.HULL.getProductId(1)));
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
-        assertEquals(Integer.MAX_VALUE - 90, assets.getBalance());
+        assertEquals(Integer.MAX_VALUE - 99, assets.getBalance());
         assertEquals(0, rewards.getPendingCurrency());
-        assertEquals(Integer.MAX_VALUE - 90, files.loadPlayerAssets(save).getBalance());
+        assertEquals(Integer.MAX_VALUE - 99, files.loadPlayerAssets(save).getBalance());
     }
 
     private ShopController shop() {
@@ -233,7 +233,7 @@ class CampaignEnemyRewardsTest {
         try (CampaignRewards.StageSubscription stage = rewards.subscribe(second, 2)) {
             defeat(second, "b", DefeatedEnemyType.B);
         }
-        assertEquals(10 + 50 + 100 + 15, rewards.getRunCreditsEarned());
+        assertEquals(1 + 15 + 10 + 2, rewards.getRunCreditsEarned());
         assertEquals(rewards.getRunCreditsEarned(), assets.getBalance() - before);
 
         rewards.startRun("next-campaign");

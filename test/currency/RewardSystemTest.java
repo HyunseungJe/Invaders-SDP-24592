@@ -25,7 +25,7 @@ class RewardSystemTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"A,10", "B,15", "C,20", "BONUS,20", "BOSS_A,50", "BOSS_B,50"})
+    @CsvSource({"A,1", "B,2", "C,3", "BONUS,5", "BOSS_A,15", "BOSS_B,15"})
     void campaignEnemyRewardsAccumulateWithoutChangingTheBalance(String type, int amount) {
         assertEquals(amount, rewards.getEnemyReward(type));
         assertTrue(rewards.rewardEnemy(type));
@@ -59,7 +59,7 @@ class RewardSystemTest {
     @Test
     void testLevelCompletionReward() {
         assertTrue(rewards.rewardLevel(2));
-        assertEquals(200, rewards.getPendingCurrency());
+        assertEquals(20, rewards.getPendingCurrency());
         assertEquals(0, assets.getBalance());
     }
 
@@ -97,7 +97,7 @@ class RewardSystemTest {
         assertFalse(rewards.setEnemyReward("BASIC", -10));
         assertFalse(rewards.setBaseLevelReward(0));
         assertEquals(10, rewards.getEnemyReward("BASIC"));
-        assertEquals(100, rewards.getBaseLevelReward());
+        assertEquals(10, rewards.getBaseLevelReward());
     }
 
     @Test
@@ -136,7 +136,7 @@ class RewardSystemTest {
         assertTrue(rewards.rewardEnemy("FAST"));
         assertTrue(rewards.rewardLevel(2));
 
-        assertEquals(235, rewards.getPendingCurrency());
+        assertEquals(55, rewards.getPendingCurrency());
         assertEquals(0, assets.getBalance());
     }
 
@@ -145,12 +145,12 @@ class RewardSystemTest {
         assertTrue(rewards.rewardEnemy("BASIC"));
         assertTrue(rewards.rewardLevel(2));
 
-        assertEquals(210, rewards.getPendingCurrency());
+        assertEquals(30, rewards.getPendingCurrency());
         assertEquals(0, assets.getBalance());
 
         assertTrue(rewards.settle());
 
-        assertEquals(210, assets.getBalance());
+        assertEquals(30, assets.getBalance());
         assertEquals(0, rewards.getPendingCurrency());
     }
 
@@ -228,7 +228,7 @@ class RewardSystemTest {
 
         assertTrue(rewards.rewardLevel(1));
         assertTrue(rewards.rewardLevel(1));
-        assertEquals(220, rewards.getPendingCurrency());
+        assertEquals(40, rewards.getPendingCurrency());
         assertEquals(0, assets.getBalance());
     }
 

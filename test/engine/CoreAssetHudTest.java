@@ -81,45 +81,45 @@ class CoreAssetHudTest {
         assertTrue(assets.restore(new PlayerAssetsState(Integer.MAX_VALUE, null, null)));
         rewards.startRun("campaign");
         GameScreen game = GameScreenFixtures.gameScreen(new GameState(1, 0, 3, 0, 0),
-                new GameSettings(1, 1, 60, 2000), false, 448, 520, 60);
+            new GameSettings(1, 1, 60, 2000), false, 448, 520, 60);
         Core.runCampaignStage(game, rewards, screen -> {
             screen.getGameplayEvents().publish(new EnemyDefeatedEvent("campaign", "one", DefeatedEnemyType.A));
-            assertEquals((long) Integer.MAX_VALUE + 10, Core.getAssetHudSnapshot().getCredits());
+            assertEquals((long) Integer.MAX_VALUE + 1, Core.getAssetHudSnapshot().getCredits());
             screen.getGameplayEvents().publish(new LevelCompletedEvent(1, GameplayConfig.EASY));
-            assertEquals((long) Integer.MAX_VALUE + 10, Core.getAssetHudSnapshot().getCredits());
+            assertEquals((long) Integer.MAX_VALUE + 1, Core.getAssetHudSnapshot().getCredits());
         });
-        assertEquals((long) Integer.MAX_VALUE + 60, Core.getAssetHudSnapshot().getCredits());
+        assertEquals((long) Integer.MAX_VALUE + 6, Core.getAssetHudSnapshot().getCredits());
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
-        assertEquals((long) Integer.MAX_VALUE - 40, Core.getAssetHudSnapshot().getCredits());
+        assertEquals((long) Integer.MAX_VALUE - 94, Core.getAssetHudSnapshot().getCredits());
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertEquals(0, rewards.getPendingCurrency());
-        assertEquals((long) Integer.MAX_VALUE - 40, Core.getAssetHudSnapshot().getCredits());
-        assertEquals(Integer.MAX_VALUE - 40, files.loadPlayerAssets(save).getBalance());
+        assertEquals((long) Integer.MAX_VALUE - 94, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(Integer.MAX_VALUE - 94, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
     void clearRewardPurchaseAndReloadUseTheSameBalance() throws Exception {
         AssetHudSnapshot before = Core.getAssetHudSnapshot();
-        clearStage(GameplayConfig.HARD);
+        for (int i = 0; i < 6; i++) clearStage(GameplayConfig.HARD);
         AssetHudSnapshot earned = Core.getAssetHudSnapshot();
-        assertEquals(200, earned.getCredits());
+        assertEquals(120, earned.getCredits());
         assertEquals(0, before.getCredits());
-        assertEquals(200, files.loadPlayerAssets(save).getBalance());
+        assertEquals(120, files.loadPlayerAssets(save).getBalance());
 
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
-        assertEquals(100, Core.getAssetHudSnapshot().getCredits());
-        assertEquals(200, earned.getCredits());
+        assertEquals(20, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(120, earned.getCredits());
 
         PlayerAssets restored = new PlayerAssets();
         ShopController reopened = Core.initializeShop(restored, files, files.loadPlayerAssets(save));
         controllerField.set(null, reopened);
         rewards = new CampaignRewards(restored, files, save);
         rewardsField.set(null, rewards);
-        assertEquals(100, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(20, Core.getAssetHudSnapshot().getCredits());
         assertTrue(restored.isUnlocked(PermanentUpgrade.HULL.getProductId(1)));
         clearStage(GameplayConfig.NORMAL);
-        assertEquals(200, Core.getAssetHudSnapshot().getCredits());
-        assertEquals(100, shop.getBalance(), "The HUD must read the reopened session.");
+        assertEquals(30, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(20, shop.getBalance(), "The HUD must read the reopened session.");
     }
 
     @Test
@@ -128,12 +128,12 @@ class CoreAssetHudTest {
         assertEquals(PurchaseResult.INSUFFICIENT_FUNDS, shop.purchase(hull));
         assertEquals(0, Core.getAssetHudSnapshot().getCredits());
         assertFalse(Files.exists(save));
-        clearStage(GameplayConfig.HARD);
+        for (int i = 0; i < 6; i++) clearStage(GameplayConfig.HARD);
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(hull));
         byte[] saved = Files.readAllBytes(save);
 
         assertEquals(PurchaseResult.ALREADY_AVAILABLE, shop.purchase(hull));
-        assertEquals(100, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(20, Core.getAssetHudSnapshot().getCredits());
         assertArrayEquals(saved, Files.readAllBytes(save));
     }
 
@@ -141,28 +141,27 @@ class CoreAssetHudTest {
     void pendingAndQueuedRewardsStayInTheTotalAcrossSettlement() throws Exception {
         assertTrue(assets.restore(new PlayerAssetsState(Integer.MAX_VALUE, null, null)));
         clearStage(GameplayConfig.EASY);
-        assertEquals((long) Integer.MAX_VALUE + 50, Core.getAssetHudSnapshot().getCredits());
+        assertEquals((long) Integer.MAX_VALUE + 5, Core.getAssetHudSnapshot().getCredits());
         clearStage(GameplayConfig.NORMAL);
         clearStage(GameplayConfig.HARD);
         AssetHudSnapshot pending = Core.getAssetHudSnapshot();
-        assertEquals((long) Integer.MAX_VALUE + 350, pending.getCredits());
+        assertEquals((long) Integer.MAX_VALUE + 35, pending.getCredits());
         assertEquals(Integer.MAX_VALUE, shop.getBalance());
         assertEquals(SettlementResult.SETTLEMENT_FAILED, rewards.getLastResult());
         assertFalse(Files.exists(save));
 
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
-        assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(2)));
         byte[] saved = Files.readAllBytes(save);
-        assertEquals(Integer.MAX_VALUE - 350, shop.getBalance());
-        assertEquals(Integer.MAX_VALUE, Core.getAssetHudSnapshot().getCredits());
-        assertEquals(350, rewards.getPendingCurrency(), "Reading the HUD must not settle rewards.");
+        assertEquals(Integer.MAX_VALUE - 100, shop.getBalance());
+        assertEquals(Integer.MAX_VALUE - 65, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(35, rewards.getPendingCurrency(), "Reading the HUD must not settle rewards.");
         assertArrayEquals(saved, Files.readAllBytes(save));
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertEquals(0, rewards.getPendingCurrency());
-        assertEquals(Integer.MAX_VALUE, Core.getAssetHudSnapshot().getCredits());
-        assertEquals((long) Integer.MAX_VALUE + 350, pending.getCredits());
-        assertEquals(Integer.MAX_VALUE, files.loadPlayerAssets(save).getBalance());
+        assertEquals(Integer.MAX_VALUE - 65, Core.getAssetHudSnapshot().getCredits());
+        assertEquals((long) Integer.MAX_VALUE + 35, pending.getCredits());
+        assertEquals(Integer.MAX_VALUE - 65, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test
@@ -173,13 +172,12 @@ class CoreAssetHudTest {
         Files.createDirectory(save);
         Path blocker = Files.createFile(save.resolve("blocker"));
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
-        assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(2)));
-        long total = (long) Integer.MAX_VALUE - 200;
+        long total = (long) Integer.MAX_VALUE - 85;
         assertEquals(total, Core.getAssetHudSnapshot().getCredits());
 
         assertEquals(SettlementResult.SAVE_FAILED, rewards.retryPendingRewards());
-        assertEquals(Integer.MAX_VALUE - 300, shop.getBalance());
-        assertEquals(100, rewards.getPendingCurrency());
+        assertEquals(Integer.MAX_VALUE - 95, shop.getBalance());
+        assertEquals(10, rewards.getPendingCurrency());
         assertEquals(total, Core.getAssetHudSnapshot().getCredits());
         Files.delete(blocker);
         Files.delete(save);
@@ -191,13 +189,14 @@ class CoreAssetHudTest {
 
     @Test
     void failedSavesKeepLiveBalanceAndRetriesDoNotPayOrChargeAgain() throws Exception {
+        assertTrue(assets.restore(new PlayerAssetsState(90, null, null)));
         Files.createDirectory(save);
         Path blocker = Files.createFile(save.resolve("blocker"));
         clearStage(GameplayConfig.HARD);
         assertEquals(SettlementResult.SAVE_FAILED, rewards.getLastResult());
-        assertEquals(200, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(110, Core.getAssetHudSnapshot().getCredits());
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
-        assertEquals(100, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(10, Core.getAssetHudSnapshot().getCredits());
         assertEquals(ShopController.SaveStatus.FAILED, shop.getSaveStatus());
         assertTrue(Files.exists(blocker));
         Files.delete(blocker);
@@ -207,8 +206,8 @@ class CoreAssetHudTest {
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
         assertTrue(shop.retrySave());
         assertEquals(SettlementResult.SUCCESS, rewards.retryPendingRewards());
-        assertEquals(100, Core.getAssetHudSnapshot().getCredits());
-        assertEquals(100, files.loadPlayerAssets(save).getBalance());
+        assertEquals(10, Core.getAssetHudSnapshot().getCredits());
+        assertEquals(10, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test

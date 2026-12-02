@@ -33,6 +33,7 @@ import screen.GameScreenFixtures;
 import shop.ShopController;
 import shop.ShopTestFixtures;
 import static org.junit.jupiter.api.Assertions.*;
+import currency.PlayerAssetsState;
 
 class CampaignRewardIntegrationTest {
     @TempDir Path temp;
@@ -96,7 +97,7 @@ class CampaignRewardIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0,50", "1,100", "2,200"})
+    @CsvSource({"0,5", "1,10", "2,20"})
     void coreSavesActualClearAfterGameScreenReturnsUsingCapturedDifficulty(int difficulty, int amount)
             throws Exception {
         GameplayConfig.setDifficulty(difficulty);
@@ -135,15 +136,16 @@ class CampaignRewardIntegrationTest {
 
     @Test
     void finalWavePaysAndCreditsBuyUpgradeThatSurvivesReload() throws Exception {
+        assertTrue(assets.restore(new PlayerAssetsState(90, null, null)));
         ShopController shop = ShopTestFixtures.upgradeController(assets,
-                new ShopTestFixtures.SaveFile(files, save));
+            new ShopTestFixtures.SaveFile(files, save));
         Core.runCampaignStage(stage(1, 2), rewards, screen -> {
             screen.initialize();
             clearWave(screen);
-            assertEquals(0, shop.snapshot().getBalance());
+            assertEquals(90, shop.snapshot().getBalance());
             clearWave(screen);
             advance(screen);
-            assertEquals(0, shop.snapshot().getBalance());
+            assertEquals(90, shop.snapshot().getBalance());
         });
         assertEquals(100, shop.snapshot().getBalance());
         assertEquals(PurchaseResult.SUCCESS, shop.purchase(PermanentUpgrade.HULL.getProductId(1)));
@@ -151,7 +153,7 @@ class CampaignRewardIntegrationTest {
         assertTrue(reloaded.restore(files.loadPlayerAssets(save)));
         assertEquals(0, reloaded.getBalance());
         assertEquals(ShipType.STANDARD.getMaxLives() + 1,
-                CampaignUpgrades.from(reloaded.snapshot()).getMaxLives(ShipType.STANDARD));
+            CampaignUpgrades.from(reloaded.snapshot()).getMaxLives(ShipType.STANDARD));
     }
 
     @Test
@@ -178,8 +180,8 @@ class CampaignRewardIntegrationTest {
             assertTrue(screen.isStageCleared());
             assertEquals(0, assets.getBalance());
         });
-        assertEquals(100, assets.getBalance());
-        assertEquals(100, files.loadPlayerAssets(save).getBalance());
+        assertEquals(10, assets.getBalance());
+        assertEquals(10, files.loadPlayerAssets(save).getBalance());
     }
 
     @Test

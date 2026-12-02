@@ -151,8 +151,10 @@ class ShopStartupTest {
         ShopController shop = Core.initializeShop(shared, files);
         CampaignRewards rewards = new CampaignRewards(shared, files);
         event.GameplayEventPublisher events = new event.GameplayEventPublisher();
-        try (CampaignRewards.StageSubscription subscription = rewards.subscribe(events, 1)) {
-            events.publish(new event.LevelCompletedEvent(1, GameplayConfig.NORMAL));
+        for (int i = 0; i < 10; i++) {
+            try (CampaignRewards.StageSubscription subscription = rewards.subscribe(events, 1)) {
+                events.publish(new event.LevelCompletedEvent(1, GameplayConfig.NORMAL));
+            }
         }
         assertEquals(100, shop.snapshot().getBalance());
         assertEquals(100, files.loadPlayerAssets().getBalance());
