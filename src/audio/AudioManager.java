@@ -39,6 +39,10 @@ public class AudioManager {
     /** Maximum initialization attempts during this application run. */
     private static final int MAX_INIT_ATTEMPTS = 10;
 
+    /** Set by test runners and inherited by any game JVMs they start. */
+    private static final boolean OUTPUT_DISABLED =
+            Boolean.parseBoolean(System.getenv("INVADERS_TEST_NO_AUDIO"));
+
     static {
         initialize();
     }
@@ -50,7 +54,7 @@ public class AudioManager {
      * resources. The error listener requests recovery after mixer cleanup.
      */
     private synchronized static void initialize() {
-        if (initialized || initAttempts >= MAX_INIT_ATTEMPTS) return;
+        if (OUTPUT_DISABLED || initialized || initAttempts >= MAX_INIT_ATTEMPTS) return;
         initAttempts++;
         try {
             bgmBus.stopAll();

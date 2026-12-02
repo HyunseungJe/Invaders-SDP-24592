@@ -57,6 +57,8 @@ Test sources from `test/` and `tests/` are consolidated under `test/`, following
 
 To run one suite, use `test --tests "engine.FileManagerTest"` for JUnit or `smokeLevelModelTest` for a standalone test. Use `tasks` to list all available tasks. Use these Gradle tasks instead of manual `javac` commands in older team documents.
 
+The root JUnit and standalone regression tasks set `INVADERS_TEST_NO_AUDIO=true` in their test processes. Child game JVMs inherit this setting, so automated gameplay checks do not open an audio output device or play sound. Audio asset tests still load and convert every WAV and collect playback samples without a device. The `run` task and packaged game do not set this variable; use a normal game launch to check audible BGM/SFX. If running tests directly outside Gradle, set the variable only for that test process, not globally.
+
 ## CI and local files
 
 [GitHub Actions](../.github/workflows/ci.yml) runs `clean check` with JDK 17 on Windows, Linux, and macOS for pull requests and pushes to `main`. These jobs verify the minimum supported Java version, including the independent launcher; JDK 21 and 25 are checked separately when changing JDK support or build tooling. A reusable [native packaging workflow](../.github/workflows/package-native.yml) then builds and tests Windows x64, Linux x64, macOS Apple Silicon, and macOS Intel packages. Available test, coverage, and native process logs are kept as workflow artifacts for seven days, including on failed builds. After all checks and native package tests pass on `main`, a final job assembles all seven distributable files and their checksums into one artifact.

@@ -1,10 +1,12 @@
 package audio;
 
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +26,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * No audio device is opened and no source file is modified.
  */
 class AudioAssetsPlaybackTest {
+    @Test
+    void gameplayDoesNotAttemptToOpenAnAudioDevice() throws ReflectiveOperationException {
+        // Missing resources keep this check inaudible even if output is enabled by mistake.
+        AudioManager.playBGM("audio/missing.wav");
+        AudioManager.playSFX("audio/missing.wav");
+        Field attempts = AudioManager.class.getDeclaredField("initAttempts");
+        attempts.setAccessible(true);
+        assertEquals(0, attempts.getInt(null), "Gameplay attempted to open an audio device");
+    }
+
     /**
      * Creates one playback compatibility test for each WAV under the classpath
      * directories {@code audio/bgm} and {@code audio/sfx}.

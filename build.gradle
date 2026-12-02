@@ -83,6 +83,7 @@ tasks.withType(JavaCompile).configureEach {
 
 tasks.named('test', Test) {
     useJUnitPlatform()
+    environment 'INVADERS_TEST_NO_AUDIO', 'true'
     systemProperty 'java.awt.headless', 'true'
     systemProperty 'file.encoding', 'UTF-8'
     def testClasspath = sourceSets.test.runtimeClasspath
@@ -152,6 +153,7 @@ def smokeTasks = smokeTestClasses.collect { className ->
         classpath = sourceSets.test.runtimeClasspath
         mainClass = className
         enableAssertions = true
+        environment 'INVADERS_TEST_NO_AUDIO', 'true'
         systemProperty 'java.awt.headless', 'true'
         systemProperty 'file.encoding', 'UTF-8'
         def workDirectory = layout.buildDirectory.dir("smoke-work/${className}").get().asFile
