@@ -72,16 +72,24 @@ final class SettingsRenderer {
         return screen.getHeight() * 2 / 5;
     }
 
-    void drawGameplaySettings(final Screen screen, final int selectedOption) {
+    void drawGameplaySettings(final Screen screen, final int selectedOption,
+            final int savedDifficulty) {
         Graphics graphics = context.graphics();
         graphics.setColor(Color.GREEN);
         context.drawCenteredBigString(screen, "Gameplay", screen.getHeight() / 5);
 
         for (int i = 0; i < GAMEPLAY_SETTINGS_OPTIONS.length; i++) {
+            String label = GAMEPLAY_SETTINGS_OPTIONS[i];
+            int labelY = screen.getHeight() / 2
+                    + i * context.regularMetrics().getHeight() * 2;
             graphics.setColor(i == selectedOption ? Color.GREEN : Color.WHITE);
-            context.drawCenteredRegularString(screen,
-                    GAMEPLAY_SETTINGS_OPTIONS[i], screen.getHeight() / 2
-                            + i * context.regularMetrics().getHeight() * 2);
+            context.drawCenteredRegularString(screen, label, labelY);
+            if (i == savedDifficulty) {
+                int markerX = screen.getWidth() / 2
+                        + context.regularMetrics().stringWidth(label) / 2 + 10;
+                graphics.setColor(Color.LIGHT_GRAY);
+                graphics.drawString("(Selected)", markerX, labelY);
+            }
         }
 
         graphics.setColor(Color.GRAY);
