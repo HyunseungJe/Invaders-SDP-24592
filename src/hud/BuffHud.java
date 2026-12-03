@@ -1,40 +1,52 @@
 package hud;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
 /** Builds the HUD lines for the buffs currently active. */
 public final class BuffHud {
 
-    /** At or below this many remaining seconds, the line blinks. */
-    private static final long BLINK_THRESHOLD_SECONDS = 2;
-    /** Blink half-period, in milliseconds. */
-    private static final long BLINK_PERIOD_MS = 250;
+    /** At or below this many remaining seconds, the line is highlighted. */
+    private static final long WARNING_THRESHOLD_SECONDS = 2;
+
+    /** One active timed effect and its HUD presentation state. */
+    public static final class Indicator {
+        private final String name;
+        private final long remainingSeconds;
+
+        private Indicator(final String name, final long remainingSeconds) {
+            this.name = name;
+            this.remainingSeconds = remainingSeconds;
+        }
+
+        public String getText() {
+            return this.name + ": " + this.remainingSeconds + "s";
+        }
+
+        public boolean isWarning() {
+            return this.remainingSeconds <= WARNING_THRESHOLD_SECONDS;
+        }
+    }
 
     private BuffHud() {
     }
 
-    public static List<String> buildLines(final Map<String, Long> remaining,
-                                          final long nowMs) {
+    public static List<Indicator> buildIndicators(
+            final Map<String, Long> remaining) {
         List<Map.Entry<String, Long>> entries =
                 new ArrayList<Map.Entry<String, Long>>(remaining.entrySet());
-        Collections.sort(entries, new Comparator<Map.Entry<String, Long>>() {
-            @Override
-            public int compare(final Map.Entry<String, Long> left,
-                               final Map.Entry<String, Long> right) {
-                return left.getValue().compareTo(right.getValue());
-            }
+        entries.removeIf(entry -> entry.getValue() <= 0);
+        entries.sort((left, right) -> {
+            int timeOrder = left.getValue().compareTo(right.getValue());
+            return timeOrder != 0 ? timeOrder
+                    : left.getKey().compareTo(right.getKey());
         });
 
-        List<String> lines = new ArrayList<String>();
+        List<Indicator> indicators = new ArrayList<Indicator>();
         for (Map.Entry<String, Long> entry : entries) {
-            boolean blinking = entry.getValue() <= BLINK_THRESHOLD_SECONDS;
-            if (!blinking || (nowMs / BLINK_PERIOD_MS) % 2 == 0)
-                lines.add(entry.getKey());
+            indicators.add(new Indicator(entry.getKey(), entry.getValue()));
         }
-        return lines;
+        return indicators;
     }
 }

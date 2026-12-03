@@ -704,9 +704,8 @@ public class GameScreen extends Screen {
         }
 
         drawManager.drawItemSlots(this.itemSlots);
-        drawManager.drawBuffs(this, BuffHud.buildLines(
-            this.buffManager.getActiveBuffsRemainingTime(),
-            System.currentTimeMillis()));
+        drawManager.drawBuffs(this, BuffHud.buildIndicators(
+                this.buffManager.getActiveBuffsRemainingTime()));
 
         if (this.annihilator.isCharging() || this.annihilator.isFiring())
             drawManager.drawAnnihilatorGauge(

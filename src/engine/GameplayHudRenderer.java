@@ -9,6 +9,7 @@ import entity.Grenade;
 import entity.GrenadeFragment;
 import entity.Ship;
 import entity.item.Item;
+import hud.BuffHud;
 import hud.FloatingScoreHud;
 import item.ItemSlots;
 import screen.Screen;
@@ -237,12 +238,15 @@ final class GameplayHudRenderer {
         }
     }
 
-    void drawBuffs(final Screen screen, final List<String> lines) {
+    void drawBuffs(final Screen screen,
+            final List<BuffHud.Indicator> indicators) {
         Graphics graphics = context.graphics();
         graphics.setFont(context.regularFont());
-        graphics.setColor(Color.CYAN);
         int y = 62;
-        for (String line : lines) {
+        for (BuffHud.Indicator indicator : indicators) {
+            String line = indicator.getText();
+            graphics.setColor(indicator.isWarning()
+                    ? Color.ORANGE : Color.CYAN);
             int textWidth = graphics.getFontMetrics().stringWidth(line);
             graphics.drawString(line, screen.getWidth() - textWidth - 10, y);
             y += 20;

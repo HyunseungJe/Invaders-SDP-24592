@@ -18,6 +18,7 @@ import java.util.logging.Logger;
 
 import screen.Screen;
 import screen.ShopScreen;
+import hud.BuffHud;
 import hud.FloatingScoreHud;
 import records.Achievement;
 import records.RecordsService;
@@ -174,7 +175,7 @@ public final class DrawManager {
                     "0011000001100",
                     "0001100011000",
                     "0000111110000",
-                    "0000011000000"));
+                    "0000001000000"));
             spriteMap.put(SpriteType.TwinCannon, createSprite(
                     "0000100010000",
                     "0000100010000",
@@ -799,17 +800,6 @@ public final class DrawManager {
     }
 
     /**
-     * Draws the Cluster Grenade item with its pixel-art sprite, so that
-     * players recognize it when it falls.
-     *
-     * @param x Coordinate for the left side of the item.
-     * @param y Coordinate for the upper side of the item.
-     */
-    public void drawGrenadeItem(final int x, final int y) {
-        drawEntity(new ClusterGrenadeItem(x, y), x, y);
-    }
-
-    /**
      * Draws a grenade launched by the player ship: a pixel-art grenade
      * with a halo.
      *
@@ -835,13 +825,14 @@ public final class DrawManager {
     }
 
     /**
-     * Draws the names of the active buffs, top right, under the separator.
+     * Draws active buff names and countdowns, top right, under the separator.
      *
      * @param screen Screen to draw on.
-     * @param lines Buff names to show.
+     * @param indicators Buff names and remaining durations to show.
      */
-    public void drawBuffs(final Screen screen, final List<String> lines) {
-        gameplayHudRenderer.drawBuffs(screen, lines);
+    public void drawBuffs(final Screen screen,
+            final List<BuffHud.Indicator> indicators) {
+        gameplayHudRenderer.drawBuffs(screen, indicators);
     }
 
     /**
