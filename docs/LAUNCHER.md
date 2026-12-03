@@ -18,6 +18,22 @@ Ready and download states, rendered from the launcher components with example ve
 
 The [running game window](images/launcher/game-window-icon.jpg) uses the green player ship as its icon, distinct from the launcher's blue launch button.
 
+## Upgrading to v0.4.0-rc1
+
+If you already use an older launcher, replace it once to install the new bootstrap. The old launcher can update the game, but it cannot install the bootstrap itself.
+
+1. Close the game and launcher. Open the [v0.4.0-rc1 release](https://github.com/ogaji/Invaders-SDP-24592/releases/tag/v0.4.0-rc1) and download the launcher package for your platform from **Assets**. Use `windows-x64.zip` for 64-bit Windows, `macos-arm64.dmg` for Apple Silicon, `macos-x64.dmg` for Intel Macs, or `linux-x64.tar.gz` for 64-bit Linux. Install or extract the package as described under [Installation](#installation).
+2. Start the new launcher with the same GitHub repository and data directory so it can reuse your saves and settings.
+3. Enable **Include pre-releases**. When the game is ready, confirm that the launcher shows game version `0.4.0-rc1` before pressing **Play**.
+
+### RC playtest
+
+- Check that the game launches and exits, background music and sound effects play, and item slots work. Use movement and fire keys that do not conflict with `Q` or `E`.
+- Restart the game and verify that your Credits and purchases are still there.
+- After the first successful online installation, close the game and launcher, disconnect from the internet, and verify that you can launch the cached game.
+
+Share your OS and architecture, tested version, results, and any issue links or screenshots with the team. Include your expected finish time if testing is still in progress.
+
 ## Installation
 
 Download and extract `space-invaders-VERSION.zip`. It includes a playable game even before the first online update:
