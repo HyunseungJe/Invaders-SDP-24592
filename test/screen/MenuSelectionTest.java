@@ -10,6 +10,8 @@ import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -61,6 +63,22 @@ class MenuSelectionTest {
 
         key(KeyEvent.VK_ESCAPE, true);
         assertEquals(MenuSelection.Result.BACK, process(-1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { KeyEvent.VK_SPACE, KeyEvent.VK_ENTER })
+    void confirmOnPressRequiresAReleaseBeforeConfirmingAgain(int code) throws Exception {
+        selection = new MenuSelection(3, 0, true);
+        assertEquals(MenuSelection.Result.NOTHING, process(-1));
+
+        key(code, true);
+        assertEquals(MenuSelection.Result.CONFIRMED, process(-1));
+        assertEquals(MenuSelection.Result.NOTHING, process(-1));
+
+        key(code, false);
+        assertEquals(MenuSelection.Result.NOTHING, process(-1));
+        key(code, true);
+        assertEquals(MenuSelection.Result.CONFIRMED, process(-1));
     }
 
     @Test

@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Coordinates permanent purchases and saving on the gameplay thread. */
+/** Coordinates shop purchases, consumable use and saving on the gameplay thread. */
 public final class ShopController {
     public enum SaveStatus { NOT_NEEDED, SAVED, FAILED }
 
@@ -52,7 +52,7 @@ public final class ShopController {
         return ShopProducts.visibleProducts(productsById.values(), assets.snapshot());
     }
 
-    /** Current spendable Credits, without copying ownership or legacy save data. */
+    /** Current spendable Credits, without copying ownership or inventory. */
     public synchronized int getBalance() {
         return assets.getBalance();
     }
@@ -79,7 +79,17 @@ public final class ShopController {
         return result;
     }
 
-    /** Save the latest state without buying or granting the upgrade again. */
+    /** Records a successful use of a consumable and saves the updated inventory. */
+    public synchronized boolean consumeItem(String productId) {
+        ShopProduct product = productsById.get(productId);
+        if (product == null || ShopProducts.consumableTypeOf(product) == null || !assets.consumeItem(productId)) {
+            return false;
+        }
+        saveLatestAssets();
+        return true;
+    }
+
+    /** Retries saving the latest state without repeating a purchase or use. */
     public synchronized boolean retrySave() {
         return saveStatus != SaveStatus.FAILED || saveLatestAssets();
     }

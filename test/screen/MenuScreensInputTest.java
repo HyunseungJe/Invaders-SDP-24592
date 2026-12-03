@@ -3,17 +3,25 @@ package screen;
 import audio.AudioManager;
 import engine.Core;
 import engine.InputManager;
+import item.ConsumableType;
 import java.awt.Canvas;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import shop.ShopProduct;
+import shop.ShopProducts;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MenuScreensInputTest {
     private final Canvas inputSource = new Canvas();
@@ -63,6 +71,62 @@ class MenuScreensInputTest {
     }
 
     @Test
+    void loadoutLetsPlayersToggleAndReplaceOneEquippedItemBeforePlay() throws Exception {
+        LoadoutScreen screen = new LoadoutScreen(448, 520, 60, ShopProducts.availableProducts(),
+                Map.of(ConsumableType.HYPERFIRE.getId(), 2, ConsumableType.CLUSTER_GRENADE.getId(), 1));
+        prepare(screen);
+        assertNull(screen.getSelectedItem());
+
+        tap(screen, KeyEvent.VK_SPACE);
+        assertSame(ConsumableType.HYPERFIRE, screen.getSelectedItem());
+        tap(screen, KeyEvent.VK_SPACE);
+        assertNull(screen.getSelectedItem());
+        tap(screen, KeyEvent.VK_SPACE);
+        tap(screen, KeyEvent.VK_DOWN);
+        assertSame(ConsumableType.HYPERFIRE, screen.getSelectedItem());
+        tap(screen, KeyEvent.VK_ENTER);
+        assertSame(ConsumableType.CLUSTER_GRENADE, screen.getSelectedItem());
+        assertTrue(screen.isRunning);
+
+        tap(screen, KeyEvent.VK_DOWN);
+        tap(screen, KeyEvent.VK_ENTER);
+        assertFalse(screen.isRunning);
+        assertSame(Destination.CAMPAIGN, screen.nextDestination);
+        assertSame(ConsumableType.CLUSTER_GRENADE, screen.getSelectedItem());
+    }
+
+    @Test
+    void loadoutStartsEmptyWhenInventoryHasNoUsableConsumables() throws Exception {
+        ShopProduct unregistered = new ShopProduct("test.item", "Unregistered", ShopProduct.Category.CONSUMABLE, 10);
+        List<ShopProduct> products = new ArrayList<>(ShopProducts.availableProducts());
+        String upgradeId = products.get(0).getId();
+        products.add(unregistered);
+        LoadoutScreen screen = new LoadoutScreen(448, 520, 60, products,
+                Map.of(ConsumableType.HYPERFIRE.getId(), 0, unregistered.getId(), 1, upgradeId, 1));
+        prepare(screen);
+
+        tap(screen, KeyEvent.VK_ENTER);
+
+        assertFalse(screen.isRunning);
+        assertSame(Destination.CAMPAIGN, screen.nextDestination);
+        assertNull(screen.getSelectedItem());
+    }
+
+    @Test
+    void loadoutEscapeReturnsToModeSelection() throws Exception {
+        LoadoutScreen screen = new LoadoutScreen(448, 520, 60, ShopProducts.availableProducts(),
+                Map.of(ConsumableType.HYPERFIRE.getId(), 1));
+        prepare(screen);
+        tap(screen, KeyEvent.VK_ENTER);
+        assertSame(ConsumableType.HYPERFIRE, screen.getSelectedItem());
+
+        tap(screen, KeyEvent.VK_ESCAPE);
+
+        assertFalse(screen.isRunning);
+        assertSame(Destination.GAME_MODE, screen.nextDestination);
+    }
+
+    @Test
     void hangarMouseSelectsAndConfirmsCustomization() {
         HangarMenuScreen screen = new HangarMenuScreen(448, 520, 60);
         prepare(screen);
@@ -93,6 +157,14 @@ class MenuScreensInputTest {
     private void prepare(final Screen screen) {
         screen.inputDelay = Core.getCooldown(0);
         screen.isRunning = true;
+    }
+
+    private void tap(final Screen screen, final int code) throws Exception {
+        ready(screen);
+        key(code, true);
+        screen.update();
+        key(code, false);
+        if (screen.isRunning) screen.update();
     }
 
     private int optionY(final Screen screen, final int option,

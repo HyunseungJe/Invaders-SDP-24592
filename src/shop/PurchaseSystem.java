@@ -28,7 +28,12 @@ final class PurchaseSystem {
             return PurchaseResult.UNKNOWN_PRODUCT;
         }
         if (product.getCategory() == Category.CONSUMABLE) {
-            return PurchaseResult.PRODUCT_UNAVAILABLE;
+            if (ShopProducts.consumableTypeOf(product) == null) return PurchaseResult.PRODUCT_UNAVAILABLE;
+            return switch (assets.buyItem(productId, product.getPrice())) {
+                case PURCHASED -> PurchaseResult.SUCCESS;
+                case INSUFFICIENT_CURRENCY -> PurchaseResult.INSUFFICIENT_FUNDS;
+                case QUANTITY_LIMIT_REACHED -> PurchaseResult.ITEM_LIMIT_REACHED;
+            };
         }
         if (isAvailable(product)) {
             return PurchaseResult.ALREADY_AVAILABLE;

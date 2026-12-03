@@ -25,16 +25,24 @@ final class MenuSelection {
 
     private final int optionCount;
     private final Cooldown selectionCooldown;
+    private final boolean confirmOnPress;
     private int selectedIndex;
     private int lastHoveredOption = -1;
     private boolean wasMousePressed = true;
+    private boolean wasConfirmDown;
 
     MenuSelection(final int optionCount, final int selectedIndex) {
+        this(optionCount, selectedIndex, false);
+    }
+
+    /** With confirmOnPress, holding Space or Enter cannot confirm the same option again. */
+    MenuSelection(final int optionCount, final int selectedIndex, final boolean confirmOnPress) {
         if (optionCount < 1 || selectedIndex < 0 || selectedIndex >= optionCount)
             throw new IllegalArgumentException("Invalid menu selection");
 
         this.optionCount = optionCount;
         this.selectedIndex = selectedIndex;
+        this.confirmOnPress = confirmOnPress;
         this.selectionCooldown = Core.getCooldown(SELECTION_TIME);
         this.selectionCooldown.reset();
     }
@@ -53,6 +61,9 @@ final class MenuSelection {
         boolean mousePressed = input.isMousePressed();
         boolean newMouseClick = mousePressed && !this.wasMousePressed;
         this.wasMousePressed = mousePressed;
+        boolean confirmDown = input.isKeyDown(KeyEvent.VK_SPACE) || input.isKeyDown(KeyEvent.VK_ENTER);
+        boolean newConfirm = confirmDown && !this.wasConfirmDown;
+        this.wasConfirmDown = confirmDown;
 
         int previousHoveredOption = this.lastHoveredOption;
         this.lastHoveredOption = hoveredOption;
@@ -72,8 +83,14 @@ final class MenuSelection {
             return Result.MOVED;
         }
 
-        if (!acceptMenuInput || !inputDelayFinished
-                || !this.selectionCooldown.checkFinished())
+        if (!acceptMenuInput || !inputDelayFinished)
+            return Result.NOTHING;
+
+        if (confirmOnPress && newConfirm) {
+            this.selectionCooldown.reset();
+            return Result.CONFIRMED;
+        }
+        if (!this.selectionCooldown.checkFinished())
             return Result.NOTHING;
 
         if (input.isKeyDown(KeyEvent.VK_UP) || input.isKeyDown(KeyEvent.VK_W)) {
@@ -86,8 +103,7 @@ final class MenuSelection {
             this.selectionCooldown.reset();
             return Result.MOVED;
         }
-        if (input.isKeyDown(KeyEvent.VK_SPACE)
-                || input.isKeyDown(KeyEvent.VK_ENTER)) {
+        if (!confirmOnPress && confirmDown) {
             this.selectionCooldown.reset();
             return Result.CONFIRMED;
         }

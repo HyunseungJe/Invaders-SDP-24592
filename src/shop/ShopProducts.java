@@ -2,6 +2,7 @@ package shop;
 
 import currency.PlayerAssetsState;
 import entity.ShipType;
+import item.ConsumableType;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -26,7 +27,17 @@ public final class ShopProducts {
             boolean available = ship != ShipType.SPEEDSTER;
             products.add(ShopProduct.ship(ship, available, available ? 0 : 200));
         }
+        products.add(new ShopProduct(ConsumableType.HYPERFIRE.getId(), "Hyperfire",
+                Category.CONSUMABLE, 15, "Fire faster for 8 seconds."));
+        products.add(new ShopProduct(ConsumableType.CLUSTER_GRENADE.getId(), "Cluster Grenade",
+                Category.CONSUMABLE, 20, "Bursts into fragments."));
         return Collections.unmodifiableList(products);
+    }
+
+    /** Returns the registered consumable for a product, or null for a missing or unmatched product. */
+    public static ConsumableType consumableTypeOf(ShopProduct product) {
+        return product != null && product.getCategory() == Category.CONSUMABLE
+                ? ConsumableType.forId(product.getId()) : null;
     }
 
     /** Keep one entry per upgrade, advancing it only after a completed purchase. */

@@ -8,6 +8,7 @@ public enum PurchaseResult {
     UNKNOWN_PRODUCT,
     PRODUCT_UNAVAILABLE,
     INSUFFICIENT_FUNDS,
+    ITEM_LIMIT_REACHED,
     /** The product is owned or available by default. */
     ALREADY_AVAILABLE,
     UNLOCK_FAILED

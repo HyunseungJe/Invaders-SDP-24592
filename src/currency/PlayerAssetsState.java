@@ -80,7 +80,7 @@ public final class PlayerAssetsState {
     }
 
     /**
-     * Returns legacy item quantities retained for save compatibility.
+     * Returns saved item quantities, including IDs from older catalogs.
      *
      * @return an unmodifiable map of item IDs to quantities; never null
      */

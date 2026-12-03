@@ -3,6 +3,7 @@ package currency;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -38,6 +39,43 @@ class PlayerAssetsTest {
         assertEquals(70, assets.getBalance());
         assertTrue(assets.isUnlocked("BGM_01"));
         assertFalse(assets.snapshot().getItemQuantities().containsKey("BOMB"));
+    }
+
+    @Test
+    void buyingAndUsingItemsChangesStockWithoutGrantingPermanentOwnership() {
+        PlayerAssets assets = populatedAssets();
+
+        assertEquals(PlayerAssets.ItemPurchaseResult.PURCHASED, assets.buyItem("item.hyperfire", 15));
+        assertEquals(PlayerAssets.ItemPurchaseResult.PURCHASED, assets.buyItem("item.hyperfire", 15));
+        assertEquals(70, assets.getBalance());
+        assertEquals(Map.of("BOMB", 2, "item.hyperfire", 2), assets.snapshot().getItemQuantities());
+
+        assertTrue(assets.consumeItem("item.hyperfire"));
+        assertEquals(Map.of("BOMB", 2, "item.hyperfire", 1), assets.snapshot().getItemQuantities());
+        assertTrue(assets.consumeItem("item.hyperfire"));
+        assertFalse(assets.consumeItem("item.hyperfire"));
+        assertStateEquals(new PlayerAssetsState(70, Collections.singleton("BGM_01"), Map.of("BOMB", 2)),
+                assets.snapshot());
+    }
+
+    @Test
+    void insufficientFundsLeaveConsumableStockUnchanged() {
+        PlayerAssets assets = populatedAssets();
+        PlayerAssetsState before = assets.snapshot();
+
+        assertEquals(PlayerAssets.ItemPurchaseResult.INSUFFICIENT_CURRENCY, assets.buyItem("BOMB", 101));
+        assertStateEquals(before, assets.snapshot());
+    }
+
+    @Test
+    void maximumConsumableQuantityRejectsPurchaseWithoutCharging() {
+        PlayerAssets assets = new PlayerAssets();
+        PlayerAssetsState fullStock = new PlayerAssetsState(100, Collections.emptySet(),
+                Map.of("item.hyperfire", Integer.MAX_VALUE));
+        assertTrue(assets.restore(fullStock));
+
+        assertEquals(PlayerAssets.ItemPurchaseResult.QUANTITY_LIMIT_REACHED, assets.buyItem("item.hyperfire", 15));
+        assertStateEquals(fullStock, assets.snapshot());
     }
 
     @Test

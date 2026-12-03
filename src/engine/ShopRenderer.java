@@ -11,6 +11,7 @@ import shop.PermanentUpgrade;
 import shop.ShopController.SaveStatus;
 import shop.ShopProduct;
 import shop.ShopProduct.Category;
+import shop.ShopProducts;
 import vfx.Icon;
 import vfx.ShipSprites;
 
@@ -145,13 +146,14 @@ final class ShopRenderer {
 
         String action;
         Color color = GameColors.HIGHLIGHT;
-        if (product.getCategory() == Category.CONSUMABLE) {
+        if (product.getCategory() == Category.CONSUMABLE && ShopProducts.consumableTypeOf(product) == null) {
             action = "Unavailable";
             color = MUTED;
         } else if (product.isAvailableByDefault()) {
             action = "Available in Hangar";
             color = MUTED;
-        } else if (assets.getUnlockedContentIds().contains(product.getId())) {
+        } else if (product.getCategory() != Category.CONSUMABLE
+                && assets.getUnlockedContentIds().contains(product.getId())) {
             action = upgrade == null ? "Already owned" : "Max level reached";
             color = MUTED;
         } else if (assets.getBalance() < product.getPrice()) {

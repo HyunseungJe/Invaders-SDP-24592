@@ -6,11 +6,13 @@ import currency.RewardSystem;
 import shop.ShopProduct.Category;
 import engine.Core;
 import engine.FileManager;
+import item.ConsumableType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,7 +46,7 @@ class ShopControllerTest {
                 files::savePlayerAssets);
 
         assertEquals(1000, production.snapshot().getBalance());
-        assertEquals(6, production.getProducts().size());
+        assertEquals(8, production.getProducts().size());
         assertEquals(ShopController.SaveStatus.NOT_NEEDED, production.getSaveStatus());
         assertArrayEquals(before, Files.readAllBytes(save));
     }
@@ -152,6 +154,47 @@ class ShopControllerTest {
         assertArrayEquals(recovered, Files.readAllBytes(save));
         assertEquals(latestBalance, assets.getBalance());
         assertTrue(assets.isUnlocked(ShopTestFixtures.UPGRADE));
+    }
+
+    @Test
+    void consumingTheLastPurchasedItemRemovesItFromTheSave() throws Exception {
+        String itemId = ConsumableType.CLUSTER_GRENADE.getId();
+        ShopController production = ShopTestFixtures.upgradeController(assets, saveFile);
+        assertEquals(PurchaseResult.SUCCESS, production.purchase(itemId));
+        assertEquals(Map.of(itemId, 1), saveFile.load().getItemQuantities());
+        int balanceAfterPurchase = production.snapshot().getBalance();
+
+        assertTrue(production.consumeItem(itemId));
+        assertEquals(ShopController.SaveStatus.SAVED, production.getSaveStatus());
+        assertTrue(saveFile.load().getItemQuantities().isEmpty());
+        assertEquals(balanceAfterPurchase, saveFile.load().getBalance());
+        assertFalse(production.consumeItem(itemId));
+        assertTrue(production.snapshot().getItemQuantities().isEmpty());
+    }
+
+    @Test
+    void retryingFailedConsumableSaveDoesNotDeductStockAgain() throws Exception {
+        String itemId = ConsumableType.HYPERFIRE.getId();
+        ShopController production = ShopTestFixtures.upgradeController(assets, saveFile);
+        assertEquals(PurchaseResult.SUCCESS, production.purchase(itemId));
+        assertEquals(PurchaseResult.SUCCESS, production.purchase(itemId));
+        Path blocker = temp.resolve("not-a-directory");
+        Files.write(blocker, new byte[] { 1 });
+        saveFile.setPath(blocker.resolve("assets.properties"));
+
+        assertTrue(production.consumeItem(itemId));
+        assertEquals(ShopController.SaveStatus.FAILED, production.getSaveStatus());
+        assertEquals(Map.of(itemId, 1), production.snapshot().getItemQuantities());
+        assertEquals(Map.of(itemId, 2), files.loadPlayerAssets(save).getItemQuantities());
+
+        assertFalse(production.retrySave());
+        assertEquals(Map.of(itemId, 1), production.snapshot().getItemQuantities());
+        saveFile.setPath(save);
+
+        assertTrue(production.retrySave());
+        assertEquals(ShopController.SaveStatus.SAVED, production.getSaveStatus());
+        assertEquals(Map.of(itemId, 1), saveFile.load().getItemQuantities());
+        assertEquals(Map.of(itemId, 1), production.snapshot().getItemQuantities());
     }
 
     @Test

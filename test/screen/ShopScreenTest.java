@@ -7,6 +7,7 @@ import currency.PlayerAssetsState;
 import shop.PurchaseResult;
 import engine.Core;
 import engine.FileManager;
+import item.ConsumableType;
 import java.awt.Canvas;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.Field;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 import shop.ShopController;
 import shop.ShopProduct;
 import shop.ShopProduct.Category;
+import shop.ShopProducts;
 import shop.ShopTestFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -363,7 +365,32 @@ class ShopScreenTest {
     }
 
     @Test
-    void previewConsumableCannotBePurchasedAsAPermanentUnlock() throws Exception {
+    void consumablesCanBeBoughtRepeatedlyAndSaveTheirQuantity() throws Exception {
+        ShopProduct item = ShopProducts.availableProducts().stream()
+                .filter(product -> ShopProducts.consumableTypeOf(product) == ConsumableType.HYPERFIRE)
+                .findFirst().orElseThrow();
+        assertTrue(assets.restore(new PlayerAssetsState(2 * item.getPrice(), null, null)));
+        controller = ShopTestFixtures.controller(assets, saveFile, List.of(item));
+        screen = new ShopScreen(448, 520, 60, controller);
+        screen.initialize();
+
+        assertEquals(Category.CONSUMABLE, state("category"));
+        tap(KeyEvent.VK_ENTER);
+        assertEquals(PurchaseResult.SUCCESS, state("lastResult"));
+        assertEquals(item.getPrice(), assets.getBalance());
+        assertEquals(1, saveFile.load().getItemQuantities().get(item.getId()));
+        tap(KeyEvent.VK_ENTER);
+        assertEquals(PurchaseResult.SUCCESS, state("lastResult"));
+        tap(KeyEvent.VK_ENTER);
+        assertEquals(PurchaseResult.INSUFFICIENT_FUNDS, state("lastResult"));
+        PlayerAssetsState saved = saveFile.load();
+        assertEquals(0, saved.getBalance());
+        assertEquals(2, saved.getItemQuantities().get(item.getId()));
+        assertFalse(saved.getUnlockedContentIds().contains(item.getId()));
+    }
+
+    @Test
+    void unregisteredConsumableCannotBePurchased() throws Exception {
         ShopProduct item = new ShopProduct("test.item", "Sample item", Category.CONSUMABLE, 50);
         controller = ShopTestFixtures.controller(assets, saveFile, List.of(item));
         screen = new ShopScreen(448, 520, 60, controller);
@@ -371,9 +398,11 @@ class ShopScreenTest {
 
         assertEquals(Category.CONSUMABLE, state("category"));
         tap(KeyEvent.VK_ENTER);
+
         assertEquals(PurchaseResult.PRODUCT_UNAVAILABLE, state("lastResult"));
         assertEquals(1000, assets.getBalance());
         assertFalse(assets.isUnlocked(item.getId()));
+        assertTrue(assets.snapshot().getItemQuantities().isEmpty());
         assertFalse(Files.exists(saveFile.getPath()));
     }
 }

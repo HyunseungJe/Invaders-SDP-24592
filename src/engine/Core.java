@@ -16,10 +16,13 @@ import screen.ShopScreen;
 import screen.HangarScreen;
 import screen.HangarMenuScreen;
 import screen.GameModeScreen;
+import screen.LoadoutScreen;
 
 import currency.PlayerAssets;
 import currency.PlayerAssetsState;
 import hud.AssetHudSnapshot;
+import item.ConsumableType;
+import item.ItemSlots;
 import java.util.UUID;
 import records.RunSession;
 import records.RunRecord;
@@ -161,7 +164,13 @@ public final class Core {
                 LOGGER.info("Closing game mode selection screen.");
                 break;
             case CAMPAIGN:
-                nextDestination = playCampaign(selectedShip, width, height);
+                LoadoutScreen loadout = new LoadoutScreen(width, height, FPS,
+                        shopController.getProducts(), shopController.snapshot().getItemQuantities());
+                currentScreen = loadout;
+                nextDestination = frame.setScreen(loadout);
+                if (nextDestination == Destination.CAMPAIGN) {
+                    nextDestination = playCampaign(selectedShip, width, height, loadout.getSelectedItem());
+                }
                 break;
             case HIGH_SCORES:
                 // High scores.
@@ -179,7 +188,7 @@ public final class Core {
                 // Shop.
                 currentScreen = new ShopScreen(width, height, FPS, shopController);
                 nextDestination = frame.setScreen(currentScreen);
-                resolveRewards(false);
+                resolveAssetSaves(false);
                 break;
             case HANGAR_MENU:
                 currentScreen = new HangarMenuScreen(width, height, FPS);
@@ -211,7 +220,7 @@ public final class Core {
                 break;
             }
 
-            if (nextDestination == Destination.EXIT && !resolveRewards(true)) {
+            if (nextDestination == Destination.EXIT && !resolveAssetSaves(true)) {
                 nextDestination = Destination.TITLE;
             }
         } while (nextDestination != Destination.EXIT);
@@ -225,15 +234,18 @@ public final class Core {
     }
 
     /** Runs the campaign and returns the destination chosen on its score screen. */
-    private static Destination playCampaign(final ShipType selectedShip, final int width, final int height) {
+    private static Destination playCampaign(final ShipType selectedShip, final int width, final int height,
+            final ConsumableType preparedItem) {
         // When starting a new game, reset the difficulty adjustment conditions (player has 1 life or less && player has not cleared 3 levels while on low difficulty)
         DifficultyAdjustWhilePlaying.getInstance().reset();
         // The selected ship decides how many lives the run starts with.
         LOGGER.info("Selected ship: " + selectedShip.getName());
 
         CampaignUpgrades campaignUpgrades = CampaignUpgrades.from(playerAssets.snapshot());
+        ItemSlots slots = preparedItem == null ? new ItemSlots()
+                : new ItemSlots(preparedItem.createItem(), () -> shopController.consumeItem(preparedItem.getId()));
         GameState gameState = new GameState(1, 0, campaignUpgrades.getMaxLives(selectedShip),
-                0, 0);
+                0, 0, slots);
 
         // Game & score.
         RunSession runSession = new RunSession(UUID.randomUUID().toString());
@@ -255,7 +267,7 @@ public final class Core {
             runCampaignStage((GameScreen) currentScreen, campaignRewards,
                     screen -> frame.setScreen(screen));
             LOGGER.info("Closing game screen.");
-            resolveRewards(false);
+            resolveAssetSaves(false);
 
             boolean stageCleared = ((GameScreen) currentScreen).isStageCleared();
             gameState = ((GameScreen) currentScreen).getGameState();
@@ -319,24 +331,28 @@ public final class Core {
         }
     }
 
-    private static boolean resolveRewards(final boolean exiting) {
-        SettlementResult result = campaignRewards.retryPendingRewards();
-        while (result != SettlementResult.SUCCESS) {
+    private static boolean resolveAssetSaves(final boolean exiting) {
+        while (true) {
+            SettlementResult result = campaignRewards.retryPendingRewards();
+            boolean assetsSaved = shopController.retrySave();
+            if (result == SettlementResult.SUCCESS && assetsSaved) return true;
+
             String message = result == SettlementResult.SETTLEMENT_FAILED
                 ? "Your balance is full. Earned Credits remain pending in this session.\n"
                 + "Spend Credits in the Shop to make room."
-                : "Your Credits are available in this session, but progress could not be saved.";
+                : "Your latest progress is available in this session, but could not be saved.";
+            if (result == SettlementResult.SETTLEMENT_FAILED && !assetsSaved) {
+                message += "\nOther changes to your Credits or inventory could not be saved.";
+            }
             if (exiting) message += "\nExiting now will lose unsaved progress or pending Credits.";
             String[] options = exiting
                 ? new String[] { "Retry", "Return to menu", "Exit without saving" }
                 : new String[] { "Retry", "Continue" };
             int choice = JOptionPane.showOptionDialog(frame, message,
-                "Unable to save rewards", JOptionPane.DEFAULT_OPTION,
+                "Unable to save progress", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.WARNING_MESSAGE, null, options, "Retry");
             if (choice != 0) return !exiting || choice == 2;
-            result = campaignRewards.retryPendingRewards();
         }
-        return true;
     }
 
     /** Loads shared assets before creating the session's shop controller. */

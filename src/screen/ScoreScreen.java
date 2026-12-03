@@ -121,6 +121,7 @@ public class ScoreScreen extends Screen {
                     saveScore();
             } else if (inputManager.isKeyDown(KeyEvent.VK_SPACE)) {
                 AudioManager.playSFX("audio/sfx/menu_select.wav");
+                AudioManager.playBGM(MenuSelection.MENU_MUSIC);
                 this.nextDestination = Destination.CAMPAIGN;
                 this.isRunning = false;
                 if (this.isNewRecord)

@@ -231,6 +231,7 @@ public class ShopScreen extends Screen {
         switch (result) {
         case SUCCESS: return "Purchase complete.";
         case INSUFFICIENT_FUNDS: return "Not enough credits.";
+        case ITEM_LIMIT_REACHED: return "Item quantity limit reached.";
         case ALREADY_AVAILABLE:
         case UNLOCK_FAILED: return "Already owned. No credits spent.";
         case INVALID_PRODUCT_ID: return "Invalid product. Nothing purchased.";
