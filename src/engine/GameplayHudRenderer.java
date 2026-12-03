@@ -215,7 +215,9 @@ final class GameplayHudRenderer {
         Graphics graphics = context.graphics();
         graphics.setFont(context.regularFont().deriveFont(11f));
         graphics.setColor(Color.WHITE);
-        graphics.drawString("Q Switch   E Use", 10, 53);
+        String switchKey = DrawManager.getKeyDisplayText(ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
+        String useKey = DrawManager.getKeyDisplayText(ControlsConfig.getKey(ControlsConfig.USE_ITEM));
+        graphics.drawString(switchKey + " Switch   " + useKey + " Use", 10, 53);
         for (int i = 0; i < ItemSlots.CAPACITY; i++) {
             boolean selected = i == slots.getSelectedIndex();
             Item item = slots.getItem(i);

@@ -1,5 +1,6 @@
 package screen;
 
+import engine.ControlsConfig;
 import engine.Core;
 import engine.DrawManager.SpriteType;
 import engine.GameSettings;
@@ -308,13 +309,14 @@ public final class FallingObstacleIntegrationTest {
     private static void useSelectedItem(final GameScreen game) {
         Canvas source = new Canvas();
         long time = System.currentTimeMillis();
+        int useKey = ControlsConfig.getKey(ControlsConfig.USE_ITEM);
         Core.getInputManager().keyPressed(new KeyEvent(source, KeyEvent.KEY_PRESSED,
-                time, 0, KeyEvent.VK_E, 'e'));
+                time, 0, useKey, KeyEvent.CHAR_UNDEFINED));
         try {
             game.update();
         } finally {
             Core.getInputManager().keyReleased(new KeyEvent(source, KeyEvent.KEY_RELEASED,
-                    time, 0, KeyEvent.VK_E, 'e'));
+                    time, 0, useKey, KeyEvent.CHAR_UNDEFINED));
         }
     }
 

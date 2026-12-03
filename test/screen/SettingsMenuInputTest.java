@@ -4,7 +4,11 @@ import audio.AudioControls;
 import audio.AudioManager;
 import engine.ControlsConfig;
 import engine.Core;
+import engine.GameSettings;
+import engine.GameState;
 import engine.InputManager;
+import entity.item.ClusterGrenadeItem;
+import item.ItemSlots;
 import java.awt.Canvas;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class SettingsMenuInputTest {
     private final Canvas inputSource = new Canvas();
@@ -73,6 +78,65 @@ class SettingsMenuInputTest {
     }
 
     @Test
+    void itemKeysRejectDuplicatesAndDriveGameplayAfterRebinding() throws Exception {
+        int previousSwitch = ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT);
+        int previousUse = ControlsConfig.getKey(ControlsConfig.USE_ITEM);
+        ControlsSettingsScreen settings = new ControlsSettingsScreen(448, 520, 60);
+        settings.inputDelay = Core.getCooldown(0);
+        settings.update();
+
+        try {
+            for (int row = 0; row < ControlsConfig.SWITCH_SLOT; row++)
+                tapOptionKey(settings, KeyEvent.VK_DOWN);
+            assertEquals(ControlsConfig.SWITCH_SLOT, selectedIndex(settings));
+
+            tapOptionKey(settings, KeyEvent.VK_ENTER);
+            tapOptionKey(settings, ControlsConfig.getKey(ControlsConfig.FIRE));
+            assertEquals(previousSwitch, ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
+
+            int switchKey = firstUnusedLetter();
+            tapOptionKey(settings, KeyEvent.VK_ENTER);
+            tapOptionKey(settings, switchKey);
+            assertEquals(switchKey, ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
+
+            tapOptionKey(settings, KeyEvent.VK_DOWN);
+            assertEquals(ControlsConfig.USE_ITEM, selectedIndex(settings));
+            tapOptionKey(settings, KeyEvent.VK_ENTER);
+            tapOptionKey(settings, switchKey);
+            assertEquals(previousUse, ControlsConfig.getKey(ControlsConfig.USE_ITEM));
+
+            int useKey = firstUnusedLetter();
+            tapOptionKey(settings, KeyEvent.VK_ENTER);
+            tapOptionKey(settings, useKey);
+            assertEquals(useKey, ControlsConfig.getKey(ControlsConfig.USE_ITEM));
+
+            GameState state = new GameState(1, 0, 3, 0, 0);
+            ItemSlots slots = state.getItemSlots();
+            slots.onItemPickedUp(new ClusterGrenadeItem(0, 0));
+            slots.onItemPickedUp(new ClusterGrenadeItem(0, 0));
+            GameScreen game = GameScreenFixtures.gameScreen(state,
+                    new GameSettings(5, 4, 60, 2000), false, 448, 520, 60);
+            game.initialize();
+            game.inputDelay = Core.getCooldown(0);
+
+            key(switchKey, true);
+            game.update();
+            game.update();
+            assertEquals(1, slots.getSelectedIndex());
+            key(switchKey, false);
+            game.update();
+
+            key(useKey, true);
+            game.update();
+            assertNull(slots.getItem(1));
+        } finally {
+            releaseInput();
+            ControlsConfig.setKey(ControlsConfig.USE_ITEM, previousUse);
+            ControlsConfig.setKey(ControlsConfig.SWITCH_SLOT, previousSwitch);
+        }
+    }
+
+    @Test
     void audioMenuAdjustsVolumeWithTheRightArrow() throws Exception {
         AudioControlScreen screen = new AudioControlScreen(448, 520, 60);
         screen.inputDelay = Core.getCooldown(0);
@@ -84,6 +148,22 @@ class SettingsMenuInputTest {
 
         assertEquals(Math.min(100, previousBGMVolume + 5),
                 AudioManager.getBGMVolume());
+    }
+
+    private void tapOptionKey(final ControlsSettingsScreen screen, final int code)
+            throws Exception {
+        ready(screen);
+        key(code, true);
+        screen.update();
+        key(code, false);
+        screen.update();
+    }
+
+    private int firstUnusedLetter() {
+        int code = KeyEvent.VK_A;
+        while (ControlsConfig.isKeyAssigned(code))
+            code++;
+        return code;
     }
 
     private int selectedIndex(final Screen screen) throws Exception {

@@ -768,9 +768,10 @@ public final class DrawManager {
     }
 
     public void drawControlsSettings(final Screen screen,
-            final int selectedOption, final boolean waitingForKey) {
+            final int selectedOption, final boolean waitingForKey,
+            final boolean keyConflict) {
         settingsRenderer.drawControlsSettings(screen, selectedOption,
-                getControlsSettingsLabels(selectedOption, waitingForKey));
+                getControlsSettingsLabels(selectedOption, waitingForKey), keyConflict);
     }
 
     public void drawGameplaySettings(final Screen screen, final int selectedOption) {
@@ -853,7 +854,7 @@ public final class DrawManager {
         gameplayHudRenderer.drawShield(ship);
     }
 
-    private String getKeyDisplayText(final int keyCode) {
+    static String getKeyDisplayText(final int keyCode) {
         switch (keyCode) {
             case java.awt.event.KeyEvent.VK_LEFT:
                 return "Left Arrow";
@@ -1057,7 +1058,7 @@ public final class DrawManager {
 
         return getCenteredOptionAt(screen,
                 getControlsSettingsLabels(selectedOption, waitingForKey),
-                screen.getHeight() / 2, fontRegularMetrics.getHeight() * 2,
+                SettingsRenderer.controlsOptionsStartY(screen), fontRegularMetrics.getHeight() * 2,
                 mouseX, mouseY);
     }
 
@@ -1169,22 +1170,19 @@ public final class DrawManager {
     /**
      * Builds the texts of the controls settings options, with their keys.
      *
-     * @return One text per option: Move Left, Move Right, Fire, Back.
+     * @return The current bindings followed by the Back option.
      */
     private String[] getControlsSettingsLabels(final int selectedOption,
             final boolean waitingForKey) {
-        String[] labels = { "Move Left", "Move Right", "Fire", "Back" };
-        String[] keys = {
-                getKeyDisplayText(ControlsConfig.getKey(ControlsConfig.LEFT)),
-                getKeyDisplayText(ControlsConfig.getKey(ControlsConfig.RIGHT)),
-                getKeyDisplayText(ControlsConfig.getKey(ControlsConfig.FIRE))
+        String[] labels = {
+                "Move Left", "Move Right", "Fire", "Switch Item Slot", "Use Item", "Back"
         };
 
-        for (int i = 0; i < keys.length; i++) {
+        for (int i = 0; i < ControlsConfig.ACTION_COUNT; i++) {
             labels[i] += ": ";
             labels[i] += waitingForKey && i == selectedOption
                     ? "Press a key (Esc to cancel)"
-                    : keys[i];
+                    : getKeyDisplayText(ControlsConfig.getKey(i));
         }
 
         return labels;

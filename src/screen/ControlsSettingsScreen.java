@@ -7,22 +7,19 @@ import engine.ControlsConfig;
 
 public class ControlsSettingsScreen extends Screen {
 
-    private static final int LEFT_OPTION = 0;
-    private static final int RIGHT_OPTION = 1;
-    private static final int FIRE_OPTION = 2;
-    private static final int BACK_OPTION = 3;
-    private static final int OPTION_COUNT = 4;
+    private static final int BACK_OPTION = ControlsConfig.ACTION_COUNT;
 
     private final MenuSelection menuSelection;
     private boolean waitingForKey;
     private boolean waitingForKeyRelease;
+    private boolean keyConflict;
     private int capturedKeyCode;
 
     public ControlsSettingsScreen(final int width, final int height,
             final int fps) {
         super(width, height, fps);
         this.nextDestination = Destination.SETTINGS;
-        this.menuSelection = new MenuSelection(OPTION_COUNT, LEFT_OPTION);
+        this.menuSelection = new MenuSelection(BACK_OPTION + 1, ControlsConfig.LEFT);
         this.waitingForKey = false;
         this.waitingForKeyRelease = false;
         this.capturedKeyCode = KeyEvent.VK_UNDEFINED;
@@ -59,6 +56,7 @@ public class ControlsSettingsScreen extends Screen {
         }
 
         if (result == MenuSelection.Result.MOVED) {
+            this.keyConflict = false;
             AudioManager.playSFX(MenuSelection.MENU_MOVE_SOUND);
         } else if (result == MenuSelection.Result.CONFIRMED) {
             confirmSelectedOption();
@@ -86,6 +84,7 @@ public class ControlsSettingsScreen extends Screen {
      * Goes back on the Back option, or waits for a new key on the others.
      */
     private void confirmSelectedOption() {
+        this.keyConflict = false;
         if (this.menuSelection.getSelectedIndex() == BACK_OPTION) {
             AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
             this.nextDestination = Destination.SETTINGS;
@@ -113,28 +112,15 @@ public class ControlsSettingsScreen extends Screen {
             AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
             return;
         }
-        if (isKeyAssignedToAnotherAction(keyCode)) {
-            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
-            return;
-        }
-
-        ControlsConfig.setKey(this.menuSelection.getSelectedIndex(), keyCode);
-        AudioManager.playSFX(MenuSelection.MENU_SELECT_SOUND);
+        this.keyConflict = !ControlsConfig.setKey(this.menuSelection.getSelectedIndex(), keyCode);
+        AudioManager.playSFX(this.keyConflict
+                ? MenuSelection.MENU_BACK_SOUND : MenuSelection.MENU_SELECT_SOUND);
     }
 
     private void draw() {
         drawManager.initDrawing(this);
         drawManager.drawControlsSettings(this, this.menuSelection.getSelectedIndex(),
-                this.waitingForKey);
+                this.waitingForKey, this.keyConflict);
         drawManager.completeDrawing(this);
-    }
-
-    private boolean isKeyAssignedToAnotherAction(final int keyCode) {
-        return (this.menuSelection.getSelectedIndex() != LEFT_OPTION
-                && ControlsConfig.getKey(ControlsConfig.LEFT) == keyCode)
-                || (this.menuSelection.getSelectedIndex() != RIGHT_OPTION
-                        && ControlsConfig.getKey(ControlsConfig.RIGHT) == keyCode)
-                || (this.menuSelection.getSelectedIndex() != FIRE_OPTION
-                        && ControlsConfig.getKey(ControlsConfig.FIRE) == keyCode);
     }
 }

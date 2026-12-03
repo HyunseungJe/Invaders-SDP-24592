@@ -50,7 +50,7 @@ final class SettingsRenderer {
     }
 
     void drawControlsSettings(final Screen screen, final int selectedOption,
-            final String[] labels) {
+            final String[] labels, final boolean keyConflict) {
         Graphics graphics = context.graphics();
         graphics.setColor(Color.GREEN);
         context.drawCenteredBigString(screen, "Controls", screen.getHeight() / 5);
@@ -58,13 +58,18 @@ final class SettingsRenderer {
         for (int i = 0; i < labels.length; i++) {
             graphics.setColor(i == selectedOption ? Color.GREEN : Color.WHITE);
             context.drawCenteredRegularString(screen, labels[i],
-                    screen.getHeight() / 2
+                    controlsOptionsStartY(screen)
                             + i * context.regularMetrics().getHeight() * 2);
         }
 
-        graphics.setColor(Color.GRAY);
+        graphics.setColor(keyConflict ? Color.ORANGE : Color.GRAY);
         context.drawCenteredRegularString(screen,
-                "Up/Down: select  Space: change", screen.getHeight() / 8 * 7);
+                keyConflict ? "That key is already assigned" : "Up/Down: select  Space: change",
+                screen.getHeight() / 8 * 7);
+    }
+
+    static int controlsOptionsStartY(final Screen screen) {
+        return screen.getHeight() * 2 / 5;
     }
 
     void drawGameplaySettings(final Screen screen, final int selectedOption) {

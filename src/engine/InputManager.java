@@ -15,7 +15,7 @@ import java.awt.event.MouseMotionListener;
 public final class InputManager implements KeyListener, MouseListener, MouseMotionListener {
 
     /** Number of recognised keys. */
-    private static final int NUM_KEYS = 256;
+    static final int NUM_KEYS = 256;
     /** Array with the jeys marked as pressed or not. */
     private static boolean[] keys;
 

@@ -307,8 +307,10 @@ public class GameScreen extends Screen {
 
         this.grenades = new HashSet<Grenade>();
         this.fragments = new HashSet<GrenadeFragment>();
-        this.switchSlotKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_Q);
-        this.useSlotKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_E);
+        this.switchSlotKeyWasDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
+        this.useSlotKeyWasDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.USE_ITEM));
 
         this.bonusEnemyManager = new BonusEnemyManager();
         this.screenFinishedCooldown = Core.getCooldown(SCREEN_CHANGE_INTERVAL);
@@ -401,8 +403,10 @@ public class GameScreen extends Screen {
         updatePlayerStatus();
 
         boolean countdownFinished = this.inputDelay.checkFinished();
-        boolean switchSlotKeyDown = inputManager.isKeyDown(KeyEvent.VK_Q);
-        boolean useSlotKeyDown = inputManager.isKeyDown(KeyEvent.VK_E);
+        boolean switchSlotKeyDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
+        boolean useSlotKeyDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.USE_ITEM));
         if (countdownFinished && !this.levelFinished) {
             updateRunTiming();
             handlePlayerInput(switchSlotKeyDown && !this.switchSlotKeyWasDown,
@@ -500,12 +504,12 @@ public class GameScreen extends Screen {
 
     private void handlePlayerInput(final boolean switchSlot, final boolean useSlot) {
         this.annihilator.update();
-        if (switchSlot && !isItemKeyBoundElsewhere(KeyEvent.VK_Q))
+        if (switchSlot)
             this.itemSlots.selectNext();
         if (this.ship.isDestroyed())
             return;
 
-        if (useSlot && !isItemKeyBoundElsewhere(KeyEvent.VK_E)) {
+        if (useSlot) {
             this.itemSlots.useSelected(this.itemApplier);
             clearSlowIfEnergyShieldActive();
         }
@@ -1387,13 +1391,6 @@ public class GameScreen extends Screen {
                 && checkCollision(this.ship, bonusShip)) {
             handleBonusEnemyDefeat(bonusShip);
         }
-    }
-
-    /** Preserves custom movement and fire bindings if they use an item key. */
-    private boolean isItemKeyBoundElsewhere(final int keyCode) {
-        return ControlsConfig.getKey(ControlsConfig.LEFT) == keyCode
-                || ControlsConfig.getKey(ControlsConfig.RIGHT) == keyCode
-                || ControlsConfig.getKey(ControlsConfig.FIRE) == keyCode;
     }
 
     /**
