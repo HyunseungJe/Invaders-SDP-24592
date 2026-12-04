@@ -786,8 +786,9 @@ public final class DrawManager {
                 getControlsSettingsLabels(selectedOption, waitingForKey), keyConflict);
     }
 
-    public void drawGameplaySettings(final Screen screen, final int selectedOption) {
-        settingsRenderer.drawGameplaySettings(screen, selectedOption);
+    public void drawGameplaySettings(final Screen screen, final int selectedOption,
+            final int savedDifficulty) {
+        settingsRenderer.drawGameplaySettings(screen, selectedOption, savedDifficulty);
     }
 
     /**

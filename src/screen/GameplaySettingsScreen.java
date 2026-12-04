@@ -7,13 +7,14 @@ public class GameplaySettingsScreen extends Screen {
     private static final int OPTION_COUNT = 3;
 
     private final MenuSelection menuSelection;
+    private int savedDifficulty;
 
     public GameplaySettingsScreen(final int width, final int height,
             final int fps) {
         super(width, height, fps);
         this.nextDestination = Destination.SETTINGS;
-        this.menuSelection = new MenuSelection(OPTION_COUNT,
-                GameplayConfig.getDifficulty());
+        this.savedDifficulty = GameplayConfig.getDifficulty();
+        this.menuSelection = new MenuSelection(OPTION_COUNT, this.savedDifficulty);
     }
 
     @Override
@@ -41,7 +42,8 @@ public class GameplaySettingsScreen extends Screen {
      * Saves the selected difficulty and returns to the settings menu.
      */
     private void confirmDifficulty() {
-        GameplayConfig.setDifficulty(this.menuSelection.getSelectedIndex());
+        this.savedDifficulty = this.menuSelection.getSelectedIndex();
+        GameplayConfig.setDifficulty(this.savedDifficulty);
         AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
         nextDestination = Destination.SETTINGS;
         isRunning = false;
@@ -49,7 +51,8 @@ public class GameplaySettingsScreen extends Screen {
 
     private void draw() {
         drawManager.initDrawing(this);
-        drawManager.drawGameplaySettings(this, this.menuSelection.getSelectedIndex());
+        drawManager.drawGameplaySettings(this, this.menuSelection.getSelectedIndex(),
+                this.savedDifficulty);
         drawManager.completeDrawing(this);
     }
 }
