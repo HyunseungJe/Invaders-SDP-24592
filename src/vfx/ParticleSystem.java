@@ -59,4 +59,13 @@ public class ParticleSystem {
     public boolean isEmpty() {
         return particles.isEmpty();
     }
+
+    /** Shifts active particle birth times forward by a paused duration. */
+    public void shiftTimers(final long deltaMillis) {
+        if (deltaMillis <= 0)
+            return;
+        for (Particle p : particles) {
+            p.shiftBirthTime(deltaMillis);
+        }
+    }
 }

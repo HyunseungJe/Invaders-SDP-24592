@@ -98,4 +98,14 @@ public class BonusEnemyManager {
     public final boolean isActive() {
         return this.bonusShip != null && !this.bonusShip.isDestroyed();
     }
+
+    /** Shifts spawn and explosion cooldowns forward by a paused duration. */
+    public final void shiftTimers(final long deltaMillis) {
+        if (deltaMillis <= 0)
+            return;
+        if (this.spawnCooldown != null)
+            this.spawnCooldown.shiftBy(deltaMillis);
+        if (this.explosionCooldown != null)
+            this.explosionCooldown.shiftBy(deltaMillis);
+    }
 }

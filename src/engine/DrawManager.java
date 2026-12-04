@@ -847,6 +847,24 @@ public final class DrawManager {
         return loadoutRenderer.optionAt(screen, view, x, y);
     }
 
+    public void drawPauseOverlay(final Screen screen) {
+        settingsRenderer.drawPauseOverlay(screen);
+    }
+
+    public void drawPauseMenu(final Screen screen, final int selectedOption) {
+        settingsRenderer.drawPauseMenu(screen, selectedOption);
+    }
+
+    public void drawPauseSettingsMenu(final Screen screen,
+            final int selectedOption) {
+        settingsRenderer.drawPauseSettingsMenu(screen, selectedOption);
+    }
+
+    public void drawGiveUpConfirmMenu(final Screen screen,
+            final int selectedOption) {
+        settingsRenderer.drawGiveUpConfirmMenu(screen, selectedOption);
+    }
+
     public void drawSettingsMenu(final Screen screen, final int selectedOption) {
         settingsRenderer.drawSettingsMenu(screen, selectedOption);
     }
@@ -1104,6 +1122,51 @@ public final class DrawManager {
         }
 
         return -1;
+    }
+
+    /**
+     * Returns the pause menu option under the mouse.
+     *
+     * @return Index of the hovered option, or -1 if none.
+     */
+    public int getPauseMenuOptionAt(final Screen screen,
+            final int mouseX, final int mouseY) {
+        if (fontRegularMetrics == null)
+            return -1;
+
+        return getCenteredOptionAt(screen, SettingsRenderer.PAUSE_MENU_OPTIONS,
+                screen.getHeight() / 2, fontRegularMetrics.getHeight() * 2,
+                mouseX, mouseY);
+    }
+
+    /**
+     * Returns the pause settings submenu option under the mouse.
+     *
+     * @return Index of the hovered option, or -1 if none.
+     */
+    public int getPauseSettingsOptionAt(final Screen screen,
+            final int mouseX, final int mouseY) {
+        if (fontRegularMetrics == null)
+            return -1;
+
+        return getCenteredOptionAt(screen, SettingsRenderer.PAUSE_SETTINGS_OPTIONS,
+                screen.getHeight() / 2, fontRegularMetrics.getHeight() * 2,
+                mouseX, mouseY);
+    }
+
+    /**
+     * Returns the give-up confirmation option under the mouse.
+     *
+     * @return Index of the hovered option, or -1 if none.
+     */
+    public int getGiveUpConfirmOptionAt(final Screen screen,
+            final int mouseX, final int mouseY) {
+        if (fontRegularMetrics == null)
+            return -1;
+
+        return getCenteredOptionAt(screen, SettingsRenderer.GIVE_UP_CONFIRM_OPTIONS,
+                screen.getHeight() / 2, fontRegularMetrics.getHeight() * 2,
+                mouseX, mouseY);
     }
 
     /**

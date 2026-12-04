@@ -22,6 +22,7 @@ public class BuffManager {
 
     private final Map<Class<? extends Item>, ActiveBuff> activeBuffs;
     private final LongSupplier currentTimeMillis;
+    private Long pausedAtMillis;
 
     public BuffManager() {
         this(System::currentTimeMillis);
@@ -30,6 +31,27 @@ public class BuffManager {
     BuffManager(final LongSupplier currentTimeMillis) {
         this.activeBuffs = new HashMap<>();
         this.currentTimeMillis = currentTimeMillis;
+    }
+
+    /** Freezes active buff timers until {@link #resume()} is called. */
+    public void pause() {
+        if (this.pausedAtMillis == null) {
+            this.pausedAtMillis = this.currentTimeMillis.getAsLong();
+        }
+    }
+
+    /** Resumes paused buff timers, shifting expirations forward by the paused duration. */
+    public void resume() {
+        if (this.pausedAtMillis == null) {
+            return;
+        }
+        long deltaMillis = this.currentTimeMillis.getAsLong() - this.pausedAtMillis;
+        this.pausedAtMillis = null;
+        if (deltaMillis > 0) {
+            for (ActiveBuff buff : this.activeBuffs.values()) {
+                buff.expirationTime += deltaMillis;
+            }
+        }
     }
 
     /** Returns whether a timed effect started or was refreshed. */
@@ -73,11 +95,13 @@ public class BuffManager {
             buff.item.removeEffect(context);
         }
         this.activeBuffs.clear();
+        this.pausedAtMillis = null;
     }
 
     public Map<String, Long> getActiveBuffsRemainingTime() {
         Map<String, Long> remainingTimes = new HashMap<>();
-        long currentTime = this.currentTimeMillis.getAsLong();
+        long currentTime = this.pausedAtMillis != null
+                ? this.pausedAtMillis : this.currentTimeMillis.getAsLong();
 
         for (ActiveBuff buff : this.activeBuffs.values()) {
             long remainingMillis = buff.expirationTime - currentTime;

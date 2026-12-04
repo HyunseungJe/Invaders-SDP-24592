@@ -253,6 +253,21 @@ public final class BossAttackSystem {
         this.attackCooldown.reset();
     }
 
+    /** Shifts active boss attack cooldowns forward by a paused duration. */
+    public void shiftTimers(final long deltaMillis) {
+        if (deltaMillis <= 0)
+            return;
+        if (this.attackCooldown != null)
+            this.attackCooldown.shiftBy(deltaMillis);
+        if (this.windupCooldown != null)
+            this.windupCooldown.shiftBy(deltaMillis);
+        if (this.buffCooldown != null)
+            this.buffCooldown.shiftBy(deltaMillis);
+        SpecialAttack special = this.config.getSpecialAttack();
+        if (special != null)
+            special.shiftTimers(deltaMillis);
+    }
+
     public int getPhase() {
         return this.phase;
     }

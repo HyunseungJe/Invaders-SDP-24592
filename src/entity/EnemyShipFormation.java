@@ -841,6 +841,19 @@ public class EnemyShipFormation implements Iterable<EnemyShip> {
         return false;
     }
 
+    /** Shifts formation and per-ship cooldowns forward by a paused duration. */
+    public final void shiftTimers(final long deltaMillis) {
+        if (deltaMillis <= 0)
+            return;
+        if (this.shootingCooldown != null)
+            this.shootingCooldown.shiftBy(deltaMillis);
+        for (List<EnemyShip> column : this.enemyShips) {
+            for (EnemyShip enemy : column) {
+                enemy.shiftTimers(deltaMillis);
+            }
+        }
+    }
+
     /** Runtime adapter for the enemy families currently implemented in this checkout. */
     public static SpriteType spriteFor(final String identifier) {
         return enemyTypeFor(identifier).getSpriteType();

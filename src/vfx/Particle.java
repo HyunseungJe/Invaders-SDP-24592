@@ -14,7 +14,7 @@ public class Particle {
     private final double speedY;
     private final Color color;
     private final int size;
-    private final long birthTime;
+    private long birthTime;
     private final long lifetimeMs;
 
     public Particle(final double x, final double y, final double speedX,
@@ -34,6 +34,12 @@ public class Particle {
     public void update() {
         this.x += this.speedX;
         this.y += this.speedY;
+    }
+
+    /** Shifts birth time forward so paused time does not age this particle. */
+    public void shiftBirthTime(final long deltaMillis) {
+        if (deltaMillis > 0)
+            this.birthTime += deltaMillis;
     }
 
     /** @return true once the particle has lived longer than its lifetime. */

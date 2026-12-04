@@ -17,6 +17,7 @@ public class OrbitalAnnihilator {
 
     private State state = State.IDLE;
     private long phaseStart;
+    private Long pausedAtMillis;
 
     /** Starts charging if there is no charge or beam already in progress. */
     public final boolean trigger() {
@@ -24,8 +25,25 @@ public class OrbitalAnnihilator {
             return false;
         this.state = State.CHARGING;
         this.phaseStart = System.currentTimeMillis();
+        this.pausedAtMillis = null;
         AudioManager.playSFX("audio/sfx/item_laser_charge.wav");
         return true;
+    }
+
+    /** Freezes charge or beam progress until {@link #resume()} is called. */
+    public final void pause() {
+        if (this.state != State.IDLE && this.pausedAtMillis == null)
+            this.pausedAtMillis = System.currentTimeMillis();
+    }
+
+    /** Shifts phase start forward by paused duration when resuming. */
+    public final void resume() {
+        if (this.pausedAtMillis == null)
+            return;
+        long deltaMillis = System.currentTimeMillis() - this.pausedAtMillis;
+        this.pausedAtMillis = null;
+        if (deltaMillis > 0 && this.state != State.IDLE)
+            this.phaseStart += deltaMillis;
     }
 
     /** Starts the beam at full charge and ends it when its duration elapses. */
@@ -45,6 +63,7 @@ public class OrbitalAnnihilator {
         if (this.state == State.CHARGING) {
             AudioManager.playSFX("audio/sfx/item_laser_cancel.wav");
             this.state = State.IDLE;
+            this.pausedAtMillis = null;
         }
     }
 
@@ -60,9 +79,11 @@ public class OrbitalAnnihilator {
     public final float getChargeProgress() {
         if (this.state != State.CHARGING)
             return this.state == State.FIRING ? 1f : 0f;
-        float progress = (System.currentTimeMillis() - this.phaseStart)
+        long now = this.pausedAtMillis != null
+                ? this.pausedAtMillis : System.currentTimeMillis();
+        float progress = (now - this.phaseStart)
                 / (float) CHARGE_DURATION;
-        return Math.min(1f, progress);
+        return Math.max(0f, Math.min(1f, progress));
     }
 
     public static int getBeamLeft(final Ship ship) {

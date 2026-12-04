@@ -23,6 +23,26 @@ public final class FloatingScoreHud {
     private static final Color BONUS = new Color(255, 160, 110);
 
     private final List<ScorePopup> popups = new ArrayList<ScorePopup>();
+    private Long pausedAtMillis;
+
+    /** Freezes floating score popup fadeout until {@link #resume()} is called. */
+    public void pause() {
+        if (this.pausedAtMillis == null)
+            this.pausedAtMillis = System.currentTimeMillis();
+    }
+
+    /** Resumes floating score popups, shifting creation timestamps forward by paused time. */
+    public void resume() {
+        if (this.pausedAtMillis == null)
+            return;
+        long deltaMillis = System.currentTimeMillis() - this.pausedAtMillis;
+        this.pausedAtMillis = null;
+        if (deltaMillis > 0) {
+            for (ScorePopup popup : popups) {
+                popup.createdAt += deltaMillis;
+            }
+        }
+    }
 
     /** Called at the exact moment the existing collision logic awards points. */
     public void show(final EnemyShip ship) {
@@ -46,7 +66,8 @@ public final class FloatingScoreHud {
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setFont(FONT);
             final FontMetrics metrics = g.getFontMetrics();
-            final long now = System.currentTimeMillis();
+            final long now = this.pausedAtMillis != null
+                    ? this.pausedAtMillis : System.currentTimeMillis();
             final Iterator<ScorePopup> iterator = popups.iterator();
             while (iterator.hasNext()) {
                 final ScorePopup popup = iterator.next();
@@ -80,7 +101,7 @@ public final class FloatingScoreHud {
         final int centerX;
         final int baselineY;
         final int points;
-        final long createdAt;
+        long createdAt;
 
         ScorePopup(final int centerX, final int baselineY,
                    final int points, final long createdAt) {

@@ -1,71 +1,29 @@
 package screen;
 
-import java.awt.event.KeyEvent;
-
-import audio.AudioManager;
 import engine.ControlsConfig;
 
 public class ControlsSettingsScreen extends Screen {
 
-    private static final int BACK_OPTION = ControlsConfig.ACTION_COUNT;
-
     private final MenuSelection menuSelection;
-    private boolean waitingForKey;
-    private boolean waitingForKeyRelease;
-    private boolean keyConflict;
-    private int capturedKeyCode;
+    private final ControlsSettingsController controller;
 
     public ControlsSettingsScreen(final int width, final int height,
             final int fps) {
         super(width, height, fps);
         this.nextDestination = Destination.SETTINGS;
-        this.menuSelection = new MenuSelection(BACK_OPTION + 1, ControlsConfig.LEFT);
-        this.waitingForKey = false;
-        this.waitingForKeyRelease = false;
-        this.capturedKeyCode = KeyEvent.VK_UNDEFINED;
+        this.menuSelection = new MenuSelection(
+                ControlsSettingsController.OPTION_COUNT, ControlsConfig.LEFT);
+        this.controller = new ControlsSettingsController(this.menuSelection);
     }
 
     @Override
     protected void update() {
         super.update();
-        boolean acceptMenuInput = !this.waitingForKey
-                && !this.waitingForKeyRelease;
-        int hoveredOption = acceptMenuInput
-                ? drawManager.getControlsSettingsOptionAt(this,
-                        this.menuSelection.getSelectedIndex(), this.waitingForKey,
-                        inputManager.getMouseX(), inputManager.getMouseY())
-                : -1;
-        MenuSelection.Result result = this.menuSelection.processInput(
-                inputManager, inputDelay, hoveredOption, acceptMenuInput);
-
-        if (this.waitingForKey) {
-            captureKey();
-            draw();
-            return;
-        }
-
-        // Do not let the newly assigned key also move the menu selection.
-        if (this.waitingForKeyRelease) {
-            if (inputManager.isKeyDown(this.capturedKeyCode)) {
-                draw();
-                return;
-            }
-            this.waitingForKeyRelease = false;
-            draw();
-            return;
-        }
-
-        if (result == MenuSelection.Result.MOVED) {
-            this.keyConflict = false;
-            AudioManager.playSFX(MenuSelection.MENU_MOVE_SOUND);
-        } else if (result == MenuSelection.Result.CONFIRMED) {
-            confirmSelectedOption();
-        } else if (result == MenuSelection.Result.BACK) {
-            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
+        if (this.controller.update(this, this.drawManager, this.inputManager,
+                this.inputDelay)) {
             this.nextDestination = Destination.SETTINGS;
             this.isRunning = false;
         }
-
         draw();
     }
 
@@ -77,50 +35,12 @@ public class ControlsSettingsScreen extends Screen {
      */
     @Override
     protected boolean usesGlobalMuteKey() {
-        return !this.waitingForKey;
-    }
-
-    /**
-     * Goes back on the Back option, or waits for a new key on the others.
-     */
-    private void confirmSelectedOption() {
-        this.keyConflict = false;
-        if (this.menuSelection.getSelectedIndex() == BACK_OPTION) {
-            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
-            this.nextDestination = Destination.SETTINGS;
-            this.isRunning = false;
-        } else {
-            inputManager.clearLastPressedKey();
-            this.waitingForKey = true;
-        }
-        this.menuSelection.resetCooldown();
-    }
-
-    private void captureKey() {
-        int keyCode = inputManager.consumeLastPressedKey();
-
-        if (keyCode == KeyEvent.VK_UNDEFINED) {
-            return;
-        }
-
-        this.waitingForKey = false;
-        this.capturedKeyCode = keyCode;
-        this.waitingForKeyRelease = inputManager.isKeyDown(keyCode);
-        this.menuSelection.resetCooldown();
-
-        if (keyCode == KeyEvent.VK_ESCAPE) {
-            AudioManager.playSFX(MenuSelection.MENU_BACK_SOUND);
-            return;
-        }
-        this.keyConflict = !ControlsConfig.setKey(this.menuSelection.getSelectedIndex(), keyCode);
-        AudioManager.playSFX(this.keyConflict
-                ? MenuSelection.MENU_BACK_SOUND : MenuSelection.MENU_SELECT_SOUND);
+        return !this.controller.isWaitingForKey();
     }
 
     private void draw() {
         drawManager.initDrawing(this);
-        drawManager.drawControlsSettings(this, this.menuSelection.getSelectedIndex(),
-                this.waitingForKey, this.keyConflict);
+        this.controller.draw(this, this.drawManager);
         drawManager.completeDrawing(this);
     }
 }

@@ -728,4 +728,30 @@ public class Ship extends Entity {
     public final boolean isDamageFlashRed() {
         return this.damageFlashRed;
     }
+
+    /**
+     * Shifts active cooldowns and wall-clock timestamps forward by a paused
+     * duration so pausing does not drain ship timers.
+     */
+    public final void shiftTimers(final long deltaMillis, final long deltaNanos) {
+        if (deltaMillis > 0) {
+            if (this.grenadeCooldown != null)
+                this.grenadeCooldown.shiftBy(deltaMillis);
+            if (this.destructionCooldown != null)
+                this.destructionCooldown.shiftBy(deltaMillis);
+            if (this.invulnerabilityCooldown != null)
+                this.invulnerabilityCooldown.shiftBy(deltaMillis);
+            if (this.damageFeedbackCooldown != null)
+                this.damageFeedbackCooldown.shiftBy(deltaMillis);
+            if (this.lastShotTime > 0)
+                this.lastShotTime += deltaMillis;
+            if (this.nextShotTime > 0)
+                this.nextShotTime += deltaMillis;
+            if (this.damageFeedbackStartTime > 0)
+                this.damageFeedbackStartTime += deltaMillis;
+        }
+        if (deltaNanos > 0 && this.chameleonActivationTime > 0) {
+            this.chameleonActivationTime += deltaNanos;
+        }
+    }
 }

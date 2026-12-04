@@ -262,28 +262,46 @@ public final class Core {
             runCampaignStage(stage, campaignRewards, screen -> frame.setScreen(screen));
             LOGGER.info("Closing game screen.");
             resolveAssetSaves(false);
-            return new CampaignStageResult(stage.getGameState(), stage.isStageCleared());
+            return new CampaignStageResult(stage.getGameState(), stage.isStageCleared(),
+                    stage.isGivenUp());
         });
+
+        return finishCampaignRun(result, runSession, recordsService, stageResult -> {
+            GameState gameState = stageResult.state();
+            LOGGER.info("Starting " + WIDTH + "x" + HEIGHT
+                    + " score screen at " + FPS + " fps, with a score of "
+                    + gameState.getScore() + ", "
+                    + gameState.getLivesRemaining() + " lives remaining, "
+                    + gameState.getBulletsShot() + " bullets shot and "
+                    + gameState.getShipsDestroyed() + " ships destroyed.");
+            long creditsEarned = campaignRewards.getRunCreditsEarned();
+            LOGGER.info("Credits earned in this run: " + creditsEarned);
+            currentScreen = new ScoreScreen(width, height, FPS, gameState,
+                    recordsService.getCurrentRunUnlocks(), creditsEarned, stageResult.cleared());
+            Destination nextDestination = frame.setScreen(currentScreen);
+            LOGGER.info("Closing score screen.");
+            return nextDestination;
+        });
+    }
+
+    /** Finishes a campaign run, or returns directly to Title when the player gave up. */
+    static Destination finishCampaignRun(final CampaignStageResult result,
+            final RunSession runSession, final RecordsService service,
+            final Function<CampaignStageResult, Destination> showScoreScreen) {
+        if (result.givenUp()) {
+            if (service != null)
+                service.abandonRun(runSession.getRunId());
+            LOGGER.info("Campaign run given up by player. Returning to main menu.");
+            return Destination.TITLE;
+        }
 
         GameState gameState = result.state();
         RunRecord completedRun = runSession.finish(gameState.getScore(),
                 gameState.getShipsDestroyed(), System.currentTimeMillis());
-        if (recordsService.completeRun(completedRun, result.cleared()))
+        if (service != null && service.completeRun(completedRun, result.cleared()))
             LOGGER.info("Completed run recorded:\n" + RunRecordFormatter.format(completedRun));
 
-        LOGGER.info("Starting " + WIDTH + "x" + HEIGHT
-                + " score screen at " + FPS + " fps, with a score of "
-                + gameState.getScore() + ", "
-                + gameState.getLivesRemaining() + " lives remaining, "
-                + gameState.getBulletsShot() + " bullets shot and "
-                + gameState.getShipsDestroyed() + " ships destroyed.");
-        long creditsEarned = campaignRewards.getRunCreditsEarned();
-        LOGGER.info("Credits earned in this run: " + creditsEarned);
-        currentScreen = new ScoreScreen(width, height, FPS, gameState,
-                recordsService.getCurrentRunUnlocks(), creditsEarned, result.cleared());
-        Destination nextDestination = frame.setScreen(currentScreen);
-        LOGGER.info("Closing score screen.");
-        return nextDestination;
+        return showScoreScreen.apply(result);
     }
 
     static GameScreen createCampaignStage(final GameState state, final int width, final int height,
@@ -298,9 +316,13 @@ public final class Core {
                 bonusLife, width, height, FPS, ship, runSession, upgrades);
     }
 
-    record CampaignStageResult(GameState state, boolean cleared) {}
+    record CampaignStageResult(GameState state, boolean cleared, boolean givenUp) {
+        CampaignStageResult(final GameState state, final boolean cleared) {
+            this(state, cleared, false);
+        }
+    }
 
-    /** Plays until a stage fails or the last stage available on this run is cleared. */
+    /** Plays until a stage fails, is given up, or the last stage available on this run is cleared. */
     static CampaignStageResult playCampaignStages(final GameState initialState,
             final boolean clearedBeforeRun, final Function<GameState, CampaignStageResult> playStage) {
         GameState state = initialState;
@@ -309,6 +331,10 @@ public final class Core {
             CampaignStageResult result = playStage.apply(state);
             GameState finishedStage = result.state();
             int level = finishedStage.getLevel();
+            if (result.givenUp()) {
+                LOGGER.info("Stage " + level + " given up. Ending campaign run.");
+                return result;
+            }
             if (!result.cleared()) {
                 LOGGER.info("Stage " + level + " failed. Not advancing.");
                 return result;

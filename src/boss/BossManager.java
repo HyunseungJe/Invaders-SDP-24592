@@ -195,4 +195,10 @@ public final class BossManager {
     public BossAttackSystem getAttackSystem() {
         return this.attackSystem;
     }
+
+    /** Shifts active boss attack timers forward by a paused duration. */
+    public void shiftTimers(final long deltaMillis) {
+        if (deltaMillis > 0 && this.attackSystem != null)
+            this.attackSystem.shiftTimers(deltaMillis);
+    }
 }

@@ -260,6 +260,16 @@ public class EnemyShip extends Entity {
             this.shootingCooldown.reset();
     }
 
+    /** Shifts active cooldowns forward by a paused duration. */
+    public final void shiftTimers(final long deltaMillis) {
+        if (deltaMillis <= 0)
+            return;
+        if (this.animationCooldown != null)
+            this.animationCooldown.shiftBy(deltaMillis);
+        if (this.shootingCooldown != null)
+            this.shootingCooldown.shiftBy(deltaMillis);
+    }
+
     /**
      * Creates an enemy ship of the given type, for the Level Design system.
      *

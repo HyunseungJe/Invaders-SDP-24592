@@ -111,6 +111,18 @@ public class Cooldown {
     }
 
     /**
+     * Shifts an active cooldown forward by a paused duration so time spent
+     * paused does not count down the cooldown.
+     *
+     * @param deltaMillis
+     *            Paused duration in milliseconds; non-positive values are ignored.
+     */
+    public final void shiftBy(final long deltaMillis) {
+        if (deltaMillis > 0 && this.time != 0)
+            this.time += deltaMillis;
+    }
+
+    /**
      * Calculates a duration within the inclusive base +/- variance range.
      *
      * @param milliseconds Base duration.

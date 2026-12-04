@@ -314,6 +314,18 @@ public class PlayerStatus {
         return this.maxLives;
     }
 
+    /**
+     * Shifts active timed effects forward by a paused duration so paused time
+     * does not expire the slow debuff.
+     *
+     * @param deltaMillis
+     *            Paused duration in milliseconds; non-positive values are ignored.
+     */
+    public final void shiftTimers(final long deltaMillis) {
+        if (deltaMillis > 0 && this.slowExpiryTime > 0)
+            this.slowExpiryTime += deltaMillis;
+    }
+
     /** @return Whether at least one life remains. */
     public final boolean isAlive() {
         return this.lives > 0;

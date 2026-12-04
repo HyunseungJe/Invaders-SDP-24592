@@ -206,6 +206,20 @@ public class GameScreen extends Screen {
     static final String DEFEAT_ID_SEPARATOR = ":";
     /** Flag to track if the urgent low-health BGM is currently playing. */
     private boolean isLowHealthBGM = false;
+    /** Pause menu controller used during official Campaign stages. */
+    private final PauseMenu pauseMenu = new PauseMenu();
+    /** Whether Campaign gameplay is currently paused. */
+    private boolean paused;
+    /** Whether the player confirmed Give Up from the pause menu. */
+    private boolean givenUp;
+    /** Wall-clock timestamp in milliseconds when the current pause began. */
+    private long pausedAtMillis;
+    /** Monotonic timestamp in nanoseconds when the current pause began. */
+    private long pausedAtNanos;
+    /** Previous frame's Escape key state, so holding Escape toggles only once. */
+    private boolean escapeKeyWasDown;
+    /** Prevents confirming Resume with the fire key from firing on the first resumed frame. */
+    private boolean suppressFireUntilRelease;
 
     /**
      * Creates a stage with one or more waves.
@@ -337,6 +351,10 @@ public class GameScreen extends Screen {
                 ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
         this.useSlotKeyWasDown = inputManager.isKeyDown(
                 ControlsConfig.getKey(ControlsConfig.USE_ITEM));
+        this.paused = false;
+        this.givenUp = false;
+        this.escapeKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_ESCAPE);
+        this.suppressFireUntilRelease = false;
 
         this.bonusEnemyManager = new BonusEnemyManager();
         this.screenFinishedCooldown = Core.getCooldown(SCREEN_CHANGE_INTERVAL);
@@ -422,13 +440,46 @@ public class GameScreen extends Screen {
         return this.nextDestination;
     }
 
+    @Override
+    protected boolean shouldUpdateBackground() {
+        return !this.paused;
+    }
+
+    @Override
+    protected boolean usesGlobalMuteKey() {
+        return !this.paused || this.pauseMenu.usesGlobalMuteKey();
+    }
+
     /** Advances one frame and draws the resulting stage state. */
     protected final void update() {
         super.update();
+
+        if (this.paused) {
+            PauseMenu.Action action = this.pauseMenu.update(
+                    this, this.drawManager, this.inputManager);
+            if (action == PauseMenu.Action.RESUME) {
+                resumeFromPause();
+            } else if (action == PauseMenu.Action.GIVE_UP) {
+                giveUpCampaign();
+            }
+            this.escapeKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_ESCAPE);
+            draw(true);
+            return;
+        }
+
+        boolean countdownFinished = this.inputDelay.checkFinished();
+        boolean escapeKeyDown = inputManager.isKeyDown(KeyEvent.VK_ESCAPE);
+        boolean newEscapePress = escapeKeyDown && !this.escapeKeyWasDown;
+        this.escapeKeyWasDown = escapeKeyDown;
+        if (newEscapePress && canPause(countdownFinished)) {
+            enterPause();
+            draw(true);
+            return;
+        }
+
         updateAchievementNotice();
         updatePlayerStatus();
 
-        boolean countdownFinished = this.inputDelay.checkFinished();
         boolean switchSlotKeyDown = inputManager.isKeyDown(
                 ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
         boolean useSlotKeyDown = inputManager.isKeyDown(
@@ -457,6 +508,74 @@ public class GameScreen extends Screen {
 
         if (this.levelFinished && this.screenFinishedCooldown.checkFinished())
             this.isRunning = false;
+    }
+
+    private boolean canPause(final boolean countdownFinished) {
+        return this.customWaves == null && countdownFinished && !this.levelFinished;
+    }
+
+    private void enterPause() {
+        this.paused = true;
+        this.pausedAtMillis = System.currentTimeMillis();
+        this.pausedAtNanos = System.nanoTime();
+        if (this.runSession != null)
+            this.runSession.stopActiveSegment(this.pausedAtNanos);
+        this.buffManager.pause();
+        this.annihilator.pause();
+        this.floatingScoreHud.pause();
+        AudioManager.pauseBGM();
+        AudioManager.playSFX(MenuSelection.MENU_SELECT_SOUND);
+        this.pauseMenu.open(this.inputManager);
+    }
+
+    private void resumeFromPause() {
+        long deltaMillis = Math.max(0L, System.currentTimeMillis() - this.pausedAtMillis);
+        long deltaNanos = Math.max(0L, System.nanoTime() - this.pausedAtNanos);
+        this.paused = false;
+        shiftPausedTimers(deltaMillis, deltaNanos);
+        this.buffManager.resume();
+        this.annihilator.resume();
+        this.floatingScoreHud.resume();
+        AudioManager.resumeBGM();
+        this.switchSlotKeyWasDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.SWITCH_SLOT));
+        this.useSlotKeyWasDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.USE_ITEM));
+        this.escapeKeyWasDown = inputManager.isKeyDown(KeyEvent.VK_ESCAPE);
+        this.suppressFireUntilRelease = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.FIRE));
+    }
+
+    private void shiftPausedTimers(final long deltaMillis, final long deltaNanos) {
+        if (this.fallingObstacleCooldown != null)
+            this.fallingObstacleCooldown.shiftBy(deltaMillis);
+        if (this.bossExplosionCooldown != null)
+            this.bossExplosionCooldown.shiftBy(deltaMillis);
+        if (this.achievementNoticeUntil > 0 && deltaMillis > 0)
+            this.achievementNoticeUntil += deltaMillis;
+        if (this.playerStatus != null)
+            this.playerStatus.shiftTimers(deltaMillis);
+        if (this.ship != null)
+            this.ship.shiftTimers(deltaMillis, deltaNanos);
+        if (this.enemyShipFormation != null)
+            this.enemyShipFormation.shiftTimers(deltaMillis);
+        if (this.bonusEnemyManager != null)
+            this.bonusEnemyManager.shiftTimers(deltaMillis);
+        if (this.bossManager != null)
+            this.bossManager.shiftTimers(deltaMillis);
+        this.particleSystem.shiftTimers(deltaMillis);
+    }
+
+    private void giveUpCampaign() {
+        this.givenUp = true;
+        this.paused = false;
+        this.stageCleared = false;
+        this.levelFinished = true;
+        this.nextDestination = Destination.TITLE;
+        this.isRunning = false;
+        if (this.runSession != null)
+            this.runSession.stopActiveSegment(System.nanoTime());
+        AudioManager.stopBGM();
     }
 
     private void updateAchievementNotice() {
@@ -567,8 +686,14 @@ public class GameScreen extends Screen {
     }
 
     private void firePlayerWeapon() {
-        if (!this.annihilator.isCharging() && inputManager.isKeyDown(
-                ControlsConfig.getKey(ControlsConfig.FIRE))) {
+        boolean fireDown = inputManager.isKeyDown(
+                ControlsConfig.getKey(ControlsConfig.FIRE));
+        if (this.suppressFireUntilRelease) {
+            if (fireDown)
+                return;
+            this.suppressFireUntilRelease = false;
+        }
+        if (!this.annihilator.isCharging() && fireDown) {
             int fired = this.ship.shoot(this.bullets);
             this.bulletsShot += fired;
             if (fired > 0) {
@@ -770,6 +895,8 @@ public class GameScreen extends Screen {
 
         if (this.visibleAchievement != null)
             drawManager.drawAchievementNotice(this, this.visibleAchievement);
+        if (this.paused)
+            this.pauseMenu.draw(this, this.drawManager);
         drawManager.completeDrawing(this);
     }
 
@@ -1176,6 +1303,20 @@ public class GameScreen extends Screen {
 
     public final boolean isStageCleared() {
         return this.stageCleared;
+    }
+
+    /** Returns whether the campaign stage is currently paused. */
+    public final boolean isPaused() {
+        return this.paused;
+    }
+
+    /** Returns whether the player gave up the campaign run from the pause menu. */
+    public final boolean isGivenUp() {
+        return this.givenUp;
+    }
+
+    PauseMenu getPauseMenu() {
+        return this.pauseMenu;
     }
 
     /**

@@ -67,6 +67,12 @@ public abstract class SpecialAttack {
         return this.cooldown.checkFinished();
     }
 
+    /** Shifts the special attack cooldown forward by a paused duration. */
+    public final void shiftTimers(final long deltaMillis) {
+        if (deltaMillis > 0 && this.cooldown != null)
+            this.cooldown.shiftBy(deltaMillis);
+    }
+
     /**
      * Uses the special attack and restarts its cooldown.
      *

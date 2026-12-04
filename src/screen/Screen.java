@@ -103,7 +103,8 @@ public class Screen {
                     (currentTime - previousTime) / 1_000_000_000.0;
             previousTime = currentTime;
 
-            this.starfield.update(deltaSeconds);
+            if (shouldUpdateBackground())
+                this.starfield.update(deltaSeconds);
             update();
 
             time = (1000 / this.fps) - (System.currentTimeMillis() - time);
@@ -117,6 +118,16 @@ public class Screen {
         }
 
         return this.nextDestination;
+    }
+
+    /**
+     * Checks whether the background starfield should advance this frame.
+     * Subclasses can return false while paused.
+     *
+     * @return True to animate the starfield.
+     */
+    protected boolean shouldUpdateBackground() {
+        return true;
     }
 
     /**
