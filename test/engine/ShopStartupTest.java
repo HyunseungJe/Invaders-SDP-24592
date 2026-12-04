@@ -44,7 +44,7 @@ class ShopStartupTest {
         assertEquals(0, controller.snapshot().getBalance());
         assertTrue(controller.snapshot().getUnlockedContentIds().isEmpty());
         assertTrue(controller.snapshot().getItemQuantities().isEmpty());
-        assertEquals(8, controller.getProducts().size());
+        assertEquals(12, controller.getProducts().size());
         assertEquals(ShopController.SaveStatus.NOT_NEEDED, controller.getSaveStatus());
         assertFalse(Files.exists(save));
     }

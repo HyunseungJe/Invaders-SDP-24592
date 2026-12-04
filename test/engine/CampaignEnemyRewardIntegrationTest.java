@@ -2,6 +2,7 @@ package engine;
 
 import audio.AudioManager;
 import boss.BossManager;
+import campaign.CampaignUpgrades;
 import shop.PermanentUpgrade;
 import currency.PlayerAssets;
 import currency.PlayerAssetsState;
@@ -10,9 +11,12 @@ import entity.Bullet;
 import entity.BulletPool;
 import entity.EnemyShip;
 import entity.EnemyShipFormation;
+import entity.ShipSkin;
+import entity.ShipType;
 import event.DefeatedEnemyType;
 import event.EnemyDefeatedEvent;
 import hud.AssetHudSnapshot;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -20,6 +24,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import level.EnemyCell;
 import level.LevelDefinition;
 import level.WaveDefinition;
@@ -29,10 +34,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import records.Achievement;
+import records.RecordsService;
 import records.RunSession;
 import screen.GameScreen;
 import screen.GameScreenFixtures;
 import shop.ShopController;
+import shop.ShopProduct;
+import shop.ShopProducts;
 import shop.ShopTestFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -163,6 +172,89 @@ class CampaignEnemyRewardIntegrationTest {
         });
         assertEquals(213 + bossReward, assets.getBalance());
         assertEquals(213 + bossReward, files.loadPlayerAssets(save).getBalance());
+    }
+
+    @Test
+    void firstStageEightBossDefeatAwardsOneFleetSkinAndPersistsIt() throws Exception {
+        ShipSkin skin = ShipSkin.DREADNOUGHT;
+        Path profile = temp.resolve("records.properties");
+        AtomicInteger assetWrites = new AtomicInteger();
+        ShopController rewardShop = new ShopController(assets, ShopProducts.availableProducts(), state -> {
+            files.savePlayerAssets(state, save);
+            assetWrites.incrementAndGet();
+        });
+        assertEquals(PurchaseResult.PRODUCT_UNAVAILABLE, rewardShop.purchase(skin.getId()));
+
+        try (RecordsService records = Core.initializeRecords(profile, rewardShop)) {
+            Object previousRecords = swapCore("recordsService", records);
+            try {
+                records.startRun(run.getRunId());
+                records.enemyDefeated(run.getRunId(), "regular-boss", DefeatedEnemyType.BOSS_B);
+                assertFalse(rewardShop.isSkinUnlocked(skin));
+
+                GameScreen screen = Core.createCampaignStage(new GameState(8, 0, 2, 0, 0),
+                        448, 520, ShipType.STANDARD, run, CampaignUpgrades.none());
+                screen.initialize();
+                BossManager manager = (BossManager) get(screen, "bossManager");
+                damageBoss(screen, manager.getBoss().getMaxHealth());
+
+                assertTrue(records.getCurrentRunUnlocks().contains(Achievement.STAGE_EIGHT_BOSS));
+                assertEquals(1, assetWrites.get());
+                assertEquals(200, rewardShop.getBalance());
+                assertTrue(rewardShop.isSkinAvailableForShip(ShipType.STANDARD, skin));
+                assertTrue(rewardShop.isSkinAvailableForShip(ShipType.TANK, skin));
+                assertFalse(rewardShop.isSkinAvailableForShip(ShipType.SPEEDSTER, skin));
+                assertTrue(rewardShop.equipSkin(ShipType.STANDARD, skin));
+                assertEquals(ShipSkin.DEFAULT, rewardShop.getEquippedSkin(ShipType.TANK));
+
+                int writesBeforeRepeat = assetWrites.get();
+                records.startRun("repeat");
+                records.enemyDefeated("repeat", "stage-eight-boss", DefeatedEnemyType.BOSS_STAGE_EIGHT);
+                assertFalse(records.getCurrentRunUnlocks().contains(Achievement.STAGE_EIGHT_BOSS));
+                assertEquals(writesBeforeRepeat, assetWrites.get());
+            } finally {
+                swapCore("recordsService", previousRecords);
+            }
+        }
+
+        PlayerAssets reloaded = new PlayerAssets();
+        assertTrue(reloaded.restore(files.loadPlayerAssets(save)));
+        ShopController restarted = new ShopController(reloaded, ShopProducts.availableProducts(), state -> {
+            files.savePlayerAssets(state, save);
+            assetWrites.incrementAndGet();
+        });
+        int writesBeforeRestart = assetWrites.get();
+        try (RecordsService records = Core.initializeRecords(profile, restarted)) {
+            assertNotNull(records.getUnlockTime(Achievement.STAGE_EIGHT_BOSS));
+            assertEquals(writesBeforeRestart, assetWrites.get());
+            assertEquals(skin, restarted.getEquippedSkin(ShipType.STANDARD));
+            assertEquals(PurchaseResult.SUCCESS, restarted.purchase(ShopProduct.shipId(ShipType.SPEEDSTER)));
+            assertTrue(restarted.isSkinAvailableForShip(ShipType.SPEEDSTER, skin));
+            assertTrue(restarted.equipSkin(ShipType.SPEEDSTER, skin));
+            assertEquals(skin, restarted.getEquippedSkin(ShipType.SPEEDSTER));
+        }
+    }
+
+    @Test
+    void persistedStageEightAchievementRestoresItsSkinAfterAnAssetSaveFailure() throws Exception {
+        Path profile = temp.resolve("records.properties");
+        ShopController blocked = new ShopController(assets, ShopProducts.availableProducts(), state -> {
+            throw new IOException("Asset save failed");
+        });
+        try (RecordsService records = Core.initializeRecords(profile, blocked)) {
+            records.startRun(run.getRunId());
+            records.enemyDefeated(run.getRunId(), "stage-eight-boss", DefeatedEnemyType.BOSS_STAGE_EIGHT);
+            assertEquals(ShopController.SaveStatus.FAILED, blocked.getSaveStatus());
+        }
+        assertFalse(Files.exists(save));
+
+        ShopController restarted = new ShopController(new PlayerAssets(), ShopProducts.availableProducts(),
+                state -> files.savePlayerAssets(state, save));
+        try (RecordsService records = Core.initializeRecords(profile, restarted)) {
+            assertNotNull(records.getUnlockTime(Achievement.STAGE_EIGHT_BOSS));
+            assertTrue(restarted.isSkinUnlocked(ShipSkin.DREADNOUGHT));
+            assertTrue(files.loadPlayerAssets(save).getUnlockedContentIds().contains(ShipSkin.DREADNOUGHT.getId()));
+        }
     }
 
     @Test

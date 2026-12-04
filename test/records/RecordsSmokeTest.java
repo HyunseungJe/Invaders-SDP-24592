@@ -1,4 +1,5 @@
 package records;
+import event.DefeatedEnemyType;
 import java.util.List;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -174,9 +175,9 @@ private static void testFormatterOutput() {
 private static void testPersonalBests() throws Exception {
     RecordsService service = new RecordsService(testDirectory("personal-bests").resolve("profile.properties"));
     assertEquals(0, service.getHighestScore(), "empty score best");
-    service.completeRun(new RunRecord("a", -50, 4, 9000, 1));
-    service.completeRun(new RunRecord("b", -60, 7, 8000, 2));
-    service.completeRun(new RunRecord("c", -50, 7, 9000, 3));
+    service.completeRun(new RunRecord("a", -50, 4, 9000, 1), false);
+    service.completeRun(new RunRecord("b", -60, 7, 8000, 2), false);
+    service.completeRun(new RunRecord("c", -50, 7, 9000, 3), false);
     assertEquals(-50, service.getHighestScore(), "score best and ties");
     assertEquals(7, service.getMostEnemiesDefeated(), "enemy best and ties");
     assertEquals(9000L, service.getLongestSurvivalMillis(), "duration best and ties");
@@ -187,11 +188,11 @@ private static void testRankingOrderAndLimit() {
             Path profile = testDirectory("invaders-ranking-test")
                     .resolve("profile.properties");
             RecordsService service = new RecordsService(profile);
-            service.completeRun(new RunRecord("z", 100, 0, 0, 20));
-            service.completeRun(new RunRecord("a", 100, 0, 0, 10));
-            service.completeRun(new RunRecord("b", 100, 0, 0, 10));
+            service.completeRun(new RunRecord("z", 100, 0, 0, 20), false);
+            service.completeRun(new RunRecord("a", 100, 0, 0, 10), false);
+            service.completeRun(new RunRecord("b", 100, 0, 0, 10), false);
             for (int i = 0; i < 9; i++)
-                service.completeRun(new RunRecord("low-" + i, i, 0, 0, 30 + i));
+                service.completeRun(new RunRecord("low-" + i, i, 0, 0, 30 + i), false);
             List<RunRecord> top = service.getTopRuns();
             assertEquals(10, top.size(), "ranking is capped at ten entries");
             assertEquals("a", top.get(0).getRunId(), "earlier tie sorts first");
@@ -233,7 +234,7 @@ private static void testCorruptProfileRecovery() {
             RecordsService blocked = new RecordsService(unrecoverable);
             assertTrue(blocked.isWritesBlocked(),
                     "invalid data without a backup blocks automatic writes");
-            blocked.completeRun(new RunRecord("ephemeral", 9, 0, 0, 100));
+            blocked.completeRun(new RunRecord("ephemeral", 9, 0, 0, 100), false);
             blocked.close();
             assertTrue(java.util.Arrays.equals(corrupt,
                     Files.readAllBytes(unrecoverable)),
@@ -246,7 +247,7 @@ private static void testCorruptProfileRecovery() {
 private static void testProfilePersistence() throws Exception {
     Path profile = testDirectory("profile-persistence").resolve("profile.properties");
     RecordsService service = new RecordsService(profile);
-    service.completeRun(new RunRecord("persist", 100, 3, 12000, 1));
+    service.completeRun(new RunRecord("persist", 100, 3, 12000, 1), false);
     service.close(); service.close();
     assertTrue(service.getSaveError() == null, "profile writes successfully");
     RecordsService restored = new RecordsService(profile);
@@ -261,11 +262,12 @@ private static void testProfilePersistence() throws Exception {
     Files.createDirectory(backup);
     Files.write(backup.resolve("keep"), new byte[] {42});
     RecordsService blocked = new RecordsService(protectedProfile);
-    blocked.completeRun(new RunRecord("blocked", 200, 4, 20000, 2));
+    blocked.completeRun(new RunRecord("blocked", 200, 4, 20000, 2), false);
     blocked.close();
     assertTrue(blocked.getSaveError() != null, "backup failure is reported");
     assertTrue(java.util.Arrays.equals(original, Files.readAllBytes(protectedProfile)), "backup failure preserves primary");
-    assertFalse(blocked.completeRun(new RunRecord("late", 0, 0, 0, 3)), "closed service rejects completions");
+    assertFalse(blocked.completeRun(new RunRecord("late", 0, 0, 0, 3), false),
+            "closed service rejects completions");
 }
 private static void testShutdownHookFlush() throws Exception {
         Path profile = testDirectory("shutdown-probe").resolve("profile.properties")
@@ -305,7 +307,7 @@ private static void runShutdownProbe(final Path profile) throws Exception {
         register.setAccessible(true);
         register.invoke(null, service);
         for (int i = 0; i < 80; i++)
-            service.completeRun(new RunRecord("shutdown-" + i, i, 0, 0, i + 1));
+            service.completeRun(new RunRecord("shutdown-" + i, i, 0, 0, i + 1), false);
         // Intentionally omit close(): the production hook must flush this queue.
         System.exit(0);
     }
@@ -316,15 +318,15 @@ private static void testAchievementsAndPersistence() {
             Path profile = directory.resolve("profile.properties");
             RecordsService service = new RecordsService(profile);
             service.startRun("first");
-            assertTrue(service.enemyDefeated("first", "enemy-1"),
+            assertTrue(service.enemyDefeated("first", "enemy-1", DefeatedEnemyType.A),
                     "first defeat is accepted");
-            assertFalse(service.enemyDefeated("first", "enemy-1"),
+            assertFalse(service.enemyDefeated("first", "enemy-1", DefeatedEnemyType.A),
                     "duplicate defeat event is ignored");
             for (int i = 2; i < 20; i++)
-                service.enemyDefeated("first", "enemy-" + i);
+                service.enemyDefeated("first", "enemy-" + i, DefeatedEnemyType.A);
             assertTrue(service.getUnlockTime(Achievement.TWENTY_ENEMIES) == null,
                     "nineteen defeats do not unlock the twenty-defeat achievement");
-            service.enemyDefeated("first", "enemy-20");
+            service.enemyDefeated("first", "enemy-20", DefeatedEnemyType.A);
             assertTrue(service.getUnlockTime(Achievement.FIRST_ENEMY) != null,
                     "first enemy achievement unlocks");
             assertTrue(service.getUnlockTime(Achievement.TWENTY_ENEMIES) != null,
@@ -336,25 +338,25 @@ private static void testAchievementsAndPersistence() {
             assertTrue(service.getUnlockTime(Achievement.SIXTY_SECONDS) != null,
                     "duration achievement unlocks at the threshold");
             assertTrue(service.completeRun(new RunRecord("first", 500, 20,
-                    60000L, 1000L)), "completed run is recorded");
+                    60000L, 1000L), false), "completed run is recorded");
             assertTrue(service.getUnlockTime(Achievement.FIRST_RUN) != null,
                     "first completed run unlocks first-run achievement");
             assertEquals(4, service.getCurrentRunUnlocks().size(),
                     "new unlocks are kept for the run summary");
-            assertFalse(service.enemyDefeated("first", "late-defeat"),
+            assertFalse(service.enemyDefeated("first", "late-defeat", DefeatedEnemyType.A),
                     "finished runs reject late defeat events");
             assertFalse(service.completeRun(new RunRecord("first", 900, 30,
-                    90000L, 2000L)), "duplicate completed run is ignored");
+                    90000L, 2000L), false), "duplicate completed run is ignored");
             service.startRun("same-score");
             assertTrue(service.pollNotification() != null,
                     "unshown notices remain queued when a new run starts");
             service.completeRun(new RunRecord("same-score", 500, 0, 1000,
-                    3000L));
+                    3000L), false);
             assertTrue(service.getUnlockTime(Achievement.BEAT_HIGH_SCORE) == null,
                     "equal score does not beat the previous best");
             service.startRun("new-best");
             service.completeRun(new RunRecord("new-best", 501, 0, 1000,
-                    4000L));
+                    4000L), false);
             assertTrue(service.getUnlockTime(Achievement.BEAT_HIGH_SCORE) != null,
                     "strictly higher score unlocks the achievement");
             service.close();
@@ -375,7 +377,7 @@ private static void testAchievementsAndPersistence() {
 
             RecordsService negative = new RecordsService(
                     testDirectory("invaders-negative-score").resolve("profile.properties"));
-            negative.completeRun(new RunRecord("negative", -50, 0, 0, 101));
+            negative.completeRun(new RunRecord("negative", -50, 0, 0, 101), false);
             assertEquals(-50, negative.getHighestScore(),
                     "personal best preserves a negative recorded score");
             negative.close();
@@ -395,15 +397,15 @@ private static void testWriteFailureAndLifecycle() {
             RecordsService service = new RecordsService(profile);
             service.startRun("greater");
             service.completeRun(new RunRecord("greater", Integer.MIN_VALUE + 1,
-                    0, 0, 2));
+                    0, 0, 2), false);
             assertTrue(service.getUnlockTime(Achievement.BEAT_HIGH_SCORE) != null,
                     "minimum integer score remains a valid previous best");
             service.close();
             service.close();
             assertTrue(service.getSaveError() == null, "repeated close flushes safely");
-            assertFalse(service.completeRun(new RunRecord("after-close", 0, 0, 0, 3)),
+            assertFalse(service.completeRun(new RunRecord("after-close", 0, 0, 0, 3), false),
                     "closed service rejects new completion events");
-            assertFalse(service.enemyDefeated("greater", "after-close"),
+            assertFalse(service.enemyDefeated("greater", "after-close", DefeatedEnemyType.A),
                     "closed service rejects defeat events");
 
             Path protectedProfile = directory.resolve("protected.properties");
@@ -414,7 +416,7 @@ private static void testWriteFailureAndLifecycle() {
             Files.createDirectory(blockedBackup);
             Files.write(blockedBackup.resolve("keep.txt"), new byte[] { 42 });
             RecordsService failing = new RecordsService(protectedProfile);
-            failing.completeRun(new RunRecord("cannot-save", 10, 0, 0, 4));
+            failing.completeRun(new RunRecord("cannot-save", 10, 0, 0, 4), false);
             failing.close();
             assertTrue(failing.getSaveError() != null,
                     "backup replacement failure is reported");
@@ -435,7 +437,7 @@ private static void testCompletionThresholdBoundary() {
                     .resolve("profile.properties"));
             service.startRun("last-frame");
             service.activeDuration("last-frame", 59999);
-            service.completeRun(new RunRecord("last-frame", 50, 20, 60000, 1));
+            service.completeRun(new RunRecord("last-frame", 50, 20, 60000, 1), false);
             assertTrue(service.getUnlockTime(Achievement.SIXTY_SECONDS) != null,
                     "last-frame duration threshold is checked at completion");
             assertTrue(service.getUnlockTime(Achievement.TWENTY_ENEMIES) != null,
@@ -474,11 +476,12 @@ private static void testRecordsPageNavigationAndRender() {
             service = new RecordsService(testDirectory("render-profile").resolve("profile.properties"));
             service.startRun("render-0");
             for (int i = 0; i < 20; i++)
-                service.enemyDefeated("render-0", "enemy-" + i);
+                service.enemyDefeated("render-0", "enemy-" + i, DefeatedEnemyType.A);
+            service.enemyDefeated("render-0", "stage-eight-boss", DefeatedEnemyType.BOSS_STAGE_EIGHT);
             service.activeDuration("render-0", 60000);
             for (int i = 0; i < 10; i++)
                 service.completeRun(new RunRecord("render-" + i, 10000 + i * 100,
-                        20 + i, 60000 + i * 1000, 1791850000000L + i));
+                        20 + i, 60000 + i * 1000, 1791850000000L + i), i == 0);
             engine.InputManager input = engine.Core.getInputManager();
             java.awt.Canvas source = new java.awt.Canvas();
             for (int key : new int[] { java.awt.event.KeyEvent.VK_ESCAPE,

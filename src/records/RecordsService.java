@@ -11,16 +11,20 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadFactory;
 
+import event.DefeatedEnemyType;
+
 /** Coordinates run records, achievements, notifications, and local saving. */
-public final class RecordsService {
+public final class RecordsService implements AutoCloseable {
     private final ProfileStore store;
     private final ExecutorService writer;
+    private final Runnable grantStageEightReward;
     private final Map<String, RunRecord> records = new LinkedHashMap<String, RunRecord>();
     private final Map<String, Long> unlockTimes = new LinkedHashMap<String, Long>();
     private final Deque<Achievement> notifications = new ArrayDeque<Achievement>();
@@ -35,6 +39,12 @@ public final class RecordsService {
     private long saveRevision;
 
     public RecordsService(final Path file) {
+        this(file, () -> { });
+    }
+
+    /** Reapplies the idempotent reward when loading a previously earned achievement. */
+    public RecordsService(final Path file, final Runnable grantStageEightReward) {
+        this.grantStageEightReward = Objects.requireNonNull(grantStageEightReward);
         this.store = new ProfileStore(file);
         this.writer = Executors.newSingleThreadExecutor(new ThreadFactory() {
             public Thread newThread(final Runnable runnable) {
@@ -54,6 +64,8 @@ public final class RecordsService {
                     + exception.getMessage();
         }
         this.loadWarning = this.store.getLoadWarning();
+        if (this.unlockTimes.containsKey(Achievement.STAGE_EIGHT_BOSS.getId()))
+            this.grantStageEightReward.run();
     }
 
     public synchronized void startRun(final String runId) {
@@ -72,17 +84,21 @@ public final class RecordsService {
         }
     }
 
-    /** Accepts each source event once; safe for a future shared enemy event hook. */
+    /** Accepts each source defeat event once. */
     public synchronized boolean enemyDefeated(final String runId,
-            final String eventId) {
+            final String eventId, final DefeatedEnemyType enemyType) {
         if (this.closed || runId == null || !runId.equals(this.activeRunId)
                 || eventId == null || eventId.trim().length() == 0
                 || !this.seenDefeatEvents.add(eventId))
             return false;
         this.activeRunDefeats++;
-        unlock(Achievement.FIRST_ENEMY, System.currentTimeMillis());
+        long defeatedAt = System.currentTimeMillis();
+        unlock(Achievement.FIRST_ENEMY, defeatedAt);
         if (this.activeRunDefeats >= 20)
-            unlock(Achievement.TWENTY_ENEMIES, System.currentTimeMillis());
+            unlock(Achievement.TWENTY_ENEMIES, defeatedAt);
+        if (enemyType == DefeatedEnemyType.BOSS_STAGE_EIGHT
+                && unlock(Achievement.STAGE_EIGHT_BOSS, defeatedAt))
+            this.grantStageEightReward.run();
         return true;
     }
 
@@ -93,7 +109,8 @@ public final class RecordsService {
             unlock(Achievement.SIXTY_SECONDS, System.currentTimeMillis());
     }
 
-    public synchronized boolean completeRun(final RunRecord record) {
+    /** Stores a successful Campaign clear with its completed run. */
+    public synchronized boolean completeRun(final RunRecord record, final boolean clearedCampaign) {
         if (this.closed || record == null || this.records.containsKey(record.getRunId()))
             return false;
         boolean firstRun = this.records.isEmpty();
@@ -102,6 +119,8 @@ public final class RecordsService {
             previousBest = Math.max(previousBest, prior.getScore());
         // Every save containing a completion achievement also contains its run.
         this.records.put(record.getRunId(), record);
+        if (clearedCampaign)
+            unlock(Achievement.FIRST_CAMPAIGN_CLEAR, record.getCompletionTimeMillis());
         if (record.getEnemiesDefeated() >= 1) unlock(Achievement.FIRST_ENEMY, record.getCompletionTimeMillis());
         if (record.getEnemiesDefeated() >= 20) unlock(Achievement.TWENTY_ENEMIES, record.getCompletionTimeMillis());
         if (record.getActiveDurationMillis() >= 60000L) unlock(Achievement.SIXTY_SECONDS, record.getCompletionTimeMillis());
@@ -115,13 +134,14 @@ public final class RecordsService {
         return true;
     }
 
-    private void unlock(final Achievement achievement, final long timeMillis) {
+    private boolean unlock(final Achievement achievement, final long timeMillis) {
         if (this.unlockTimes.containsKey(achievement.getId()))
-            return;
+            return false;
         this.unlockTimes.put(achievement.getId(), Long.valueOf(timeMillis));
         this.currentRunUnlocks.add(achievement);
         this.notifications.addLast(achievement);
         enqueueSave();
+        return true;
     }
 
 
@@ -130,6 +150,9 @@ public final class RecordsService {
                 this.unlockTimes);
     }
 
+    public synchronized boolean hasClearedCampaign() {
+        return this.unlockTimes.containsKey(Achievement.FIRST_CAMPAIGN_CLEAR.getId());
+    }
     public synchronized Achievement pollNotification() {
         return this.notifications.pollFirst();
     }
@@ -189,6 +212,7 @@ public final class RecordsService {
     public String getSaveError() { return this.saveError; }
     public String getLoadWarning() { return this.loadWarning; }
 
+    @Override
     public void close() {
         synchronized (this) {
             this.closed = true;

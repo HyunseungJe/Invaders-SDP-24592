@@ -358,6 +358,19 @@ public final class FileManager {
         }
         properties.setProperty("itemQuantities", encodedItems.toString());
 
+        StringBuilder encodedSkins = new StringBuilder();
+        for (Map.Entry<String, String> entry : state.getEquippedSkins().entrySet()) {
+            if (encodedSkins.length() > 0) {
+                encodedSkins.append(',');
+            }
+            String encodedShipId = URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8.name());
+            String encodedSkinId = URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8.name());
+            encodedSkins.append(encodedShipId).append(':').append(encodedSkinId);
+        }
+        if (encodedSkins.length() > 0) {
+            properties.setProperty("equippedSkins", encodedSkins.toString());
+        }
+
         Path parent = target.toAbsolutePath().getParent();
         if (parent != null) {
             Files.createDirectories(parent);
@@ -574,8 +587,52 @@ public final class FileManager {
             }
         }
 
+        // 5. Validate optional equippedSkins (absent in pre-skin saves)
+        Map<String, String> equippedSkins = new HashMap<>();
+        String skinsRaw = properties.getProperty("equippedSkins");
+        if (skinsRaw != null && !skinsRaw.isEmpty()) {
+            String[] entries = skinsRaw.split(",", -1);
+            for (String entry : entries) {
+                if (entry.isEmpty()) {
+                    throw new IOException("Malformed equippedSkins: contains empty skin entry");
+                }
+                int colonIdx = entry.indexOf(':');
+                if (colonIdx <= 0 || colonIdx == entry.length() - 1
+                        || entry.indexOf(':', colonIdx + 1) >= 0) {
+                    throw new IOException(
+                            "Malformed equipped skin entry (expected encodedShipId:encodedSkinId): '" + entry + "'");
+                }
+                String rawShipId = entry.substring(0, colonIdx);
+                String rawSkinId = entry.substring(colonIdx + 1);
+
+                String decodedShipId;
+                String decodedSkinId;
+                try {
+                    decodedShipId = decodeAssetId(rawShipId);
+                } catch (IllegalArgumentException | CharacterCodingException e) {
+                    throw new IOException(
+                            "Malformed URL-encoded ship ID in equippedSkins: '" + rawShipId + "'", e);
+                }
+                try {
+                    decodedSkinId = decodeAssetId(rawSkinId);
+                } catch (IllegalArgumentException | CharacterCodingException e) {
+                    throw new IOException(
+                            "Malformed URL-encoded skin ID in equippedSkins: '" + rawSkinId + "'", e);
+                }
+                if (decodedShipId.trim().isEmpty()) {
+                    throw new IOException("Malformed ship ID in equippedSkins: cannot be blank");
+                }
+                if (decodedSkinId.trim().isEmpty()) {
+                    throw new IOException("Malformed skin ID in equippedSkins: cannot be blank");
+                }
+                if (equippedSkins.put(decodedShipId, decodedSkinId) != null) {
+                    throw new IOException("Duplicate ship ID found in equippedSkins: " + decodedShipId);
+                }
+            }
+        }
+
         try {
-            return new PlayerAssetsState(balance, unlockedIds, itemQuantities);
+            return new PlayerAssetsState(balance, unlockedIds, itemQuantities, equippedSkins);
         } catch (IllegalArgumentException e) {
             throw new IOException("Invalid asset state invariant: " + e.getMessage(), e);
         }

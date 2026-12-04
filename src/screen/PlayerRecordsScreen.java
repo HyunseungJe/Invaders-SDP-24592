@@ -34,7 +34,7 @@ public final class PlayerRecordsScreen extends Screen {
         } else if (this.inputManager.isKeyDown(KeyEvent.VK_LEFT)
                 || this.inputManager.isKeyDown(KeyEvent.VK_RIGHT)) {
             this.tab = 1 - this.tab;
-            this.nextInputAt = System.currentTimeMillis() + 250;
+            this.nextInputAt = System.currentTimeMillis() + MENU_INPUT_INTERVAL_MS;
             AudioManager.playSFX("audio/sfx/menu_move.wav");
         }
     }

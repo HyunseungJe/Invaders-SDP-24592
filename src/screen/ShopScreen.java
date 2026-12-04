@@ -31,6 +31,7 @@ public class ShopScreen extends Screen {
     private int firstVisible;
     private PurchaseResult lastResult;
     private boolean lastProductAvailableByDefault;
+    private String lastUnlockSourceFeedback;
     private boolean upHeld;
     private boolean downHeld;
     private boolean leftHeld;
@@ -113,6 +114,7 @@ public class ShopScreen extends Screen {
         assets = controller.snapshot();
         lastResult = null;
         lastProductAvailableByDefault = false;
+        lastUnlockSourceFeedback = null;
         inputDelay.reset();
 
         AudioManager.playBGM("audio/bgm/music_shop.wav");
@@ -188,13 +190,20 @@ public class ShopScreen extends Screen {
         revealSelection();
         lastResult = null;
         lastProductAvailableByDefault = false;
+        lastUnlockSourceFeedback = null;
         AudioManager.playSFX("audio/sfx/menu_move.wav");
     }
 
     private void buySelectedProduct() {
         ShopProduct product = currentProducts().get(selectedIndex());
         lastProductAvailableByDefault = product.isAvailableByDefault();
+        lastUnlockSourceFeedback = null;
         lastResult = controller.purchase(product.getId());
+        if (lastResult == PurchaseResult.PRODUCT_UNAVAILABLE
+                && !product.isPurchasable()
+                && product.getUnlockSourceLabel() != null) {
+            lastUnlockSourceFeedback = "Unlock via " + product.getUnlockSourceLabel() + ".";
+        }
         assets = controller.snapshot();
         refreshProducts();
 
@@ -219,8 +228,11 @@ public class ShopScreen extends Screen {
 
     protected void draw() {
         drawManager.initDrawing(this);
+        String feedback = lastProductAvailableByDefault
+                ? "Available in Hangar. No purchase needed."
+                : (lastUnlockSourceFeedback != null ? lastUnlockSourceFeedback : resultMessage(lastResult));
         drawManager.drawShop(this, new View(categories, category, currentProducts(), selectedIndex(), firstVisible, assets,
-                lastProductAvailableByDefault ? "Available in Hangar. No purchase needed." : resultMessage(lastResult),
+                feedback,
                 lastProductAvailableByDefault || lastResult == PurchaseResult.SUCCESS,
                 controller.getSaveStatus()));
         drawManager.completeDrawing(this);

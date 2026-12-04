@@ -23,8 +23,8 @@ import vfx.Starfield;
  */
 public class Screen {
 
-    /** Milliseconds until the screen accepts user input. */
-    private static final int INPUT_DELAY = 1000;
+    /** Milliseconds before menu input starts and between repeated menu actions. */
+    static final int MENU_INPUT_INTERVAL_MS = 200;
 
     /** Draw Manager instance. */
     protected DrawManager drawManager;
@@ -74,7 +74,7 @@ public class Screen {
         this.drawManager = Core.getDrawManager();
         this.inputManager = Core.getInputManager();
         this.logger = Core.getLogger();
-        this.inputDelay = Core.getCooldown(INPUT_DELAY);
+        this.inputDelay = Core.getCooldown(MENU_INPUT_INTERVAL_MS);
         this.inputDelay.reset();
         this.nextDestination = Destination.EXIT;
     }

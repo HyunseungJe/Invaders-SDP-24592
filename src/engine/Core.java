@@ -1,6 +1,7 @@
 package engine;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.logging.ConsoleHandler;
 import java.util.logging.FileHandler;
@@ -9,6 +10,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javax.swing.JOptionPane;
 
@@ -37,6 +39,7 @@ import screen.ScoreScreen;
 import screen.Screen;
 import screen.Destination;
 import screen.TitleScreen;
+import entity.ShipSkin;
 import entity.ShipType;
 import screen.ShipSelectionScreen;
 import screen.PlayerRecordsScreen;
@@ -135,8 +138,8 @@ public final class Core {
 
         campaignRewards = new CampaignRewards(playerAssets, getFileManager());
 
-        recordsService = new RecordsService(new java.io.File(System.getProperty("user.home"),
-                ".space-invaders/records-achievements.properties").toPath());
+        recordsService = initializeRecords(Path.of(System.getProperty("user.home"),
+                ".space-invaders", "records-achievements.properties"), shopController);
         registerRecordsShutdownHook(recordsService);
         if (recordsService.getSaveError() != null)
             LOGGER.warning(recordsService.getSaveError());
@@ -198,8 +201,9 @@ public final class Core {
                 nextDestination = Destination.HANGAR_MENU;
                 break;
             case SHIP_CUSTOMIZATION:
-                currentScreen = new HangarScreen(width, height, FPS);
+                currentScreen = new HangarScreen(width, height, FPS, selectedShip, shopController);
                 nextDestination = frame.setScreen(currentScreen);
+                resolveAssetSaves(false);
                 break;
             case SETTINGS:
                 currentScreen = new SettingsScreen(width, height, FPS);
@@ -241,53 +245,30 @@ public final class Core {
         CampaignUpgrades campaignUpgrades = CampaignUpgrades.from(playerAssets.snapshot());
         ItemSlots slots = preparedItem == null ? new ItemSlots()
                 : new ItemSlots(preparedItem.createItem(), () -> shopController.consumeItem(preparedItem.getId()));
-        GameState gameState = new GameState(1, 0, campaignUpgrades.getMaxLives(selectedShip),
+        GameState initialState = new GameState(1, 0, campaignUpgrades.getMaxLives(selectedShip),
                 0, 0, slots);
 
         // Game & score.
+        boolean clearedBeforeRun = recordsService.hasClearedCampaign();
         RunSession runSession = new RunSession(UUID.randomUUID().toString());
         campaignRewards.startRun(runSession.getRunId());
         recordsService.startRun(runSession.getRunId());
-        do {
-            // One extra live every few levels.
-            boolean bonusLife = gameState.getLevel()
-                    % EXTRA_LIFE_FRECUENCY == 0
-                    && gameState.getLivesRemaining() < campaignUpgrades.getMaxLives(selectedShip);
-
-            currentScreen = new GameScreen(gameState,
-                    Collections.singletonList(applyDifficulty(CampaignStageData
-                            .getStageSettings(gameState.getLevel()))),
-                    bonusLife, width, height, FPS, selectedShip,
+        CampaignStageResult result = playCampaignStages(initialState, clearedBeforeRun, state -> {
+            GameScreen stage = createCampaignStage(state, width, height, selectedShip,
                     runSession, campaignUpgrades);
+            currentScreen = stage;
             LOGGER.info("Starting " + WIDTH + "x" + HEIGHT
                     + " game screen at " + FPS + " fps.");
-            runCampaignStage((GameScreen) currentScreen, campaignRewards,
-                    screen -> frame.setScreen(screen));
+            runCampaignStage(stage, campaignRewards, screen -> frame.setScreen(screen));
             LOGGER.info("Closing game screen.");
             resolveAssetSaves(false);
+            return new CampaignStageResult(stage.getGameState(), stage.isStageCleared());
+        });
 
-            boolean stageCleared = ((GameScreen) currentScreen).isStageCleared();
-            gameState = ((GameScreen) currentScreen).getGameState();
-
-            if (!stageCleared) {
-                LOGGER.info("Stage " + gameState.getLevel()
-                        + " failed. Not advancing.");
-                break;
-            }
-
-            CampaignManager.updateMaxCampaignStage(
-                    Math.min(gameState.getLevel() + 1,
-                            CampaignStageData.getTotalStages()));
-            LOGGER.info("Highest Stage is: " + CampaignManager.getMaxCampaignStage());
-
-            gameState = gameState.nextLevel();
-
-        } while (gameState.getLivesRemaining() > 0
-                && gameState.getLevel() <= CampaignStageData.getTotalStages());
-
+        GameState gameState = result.state();
         RunRecord completedRun = runSession.finish(gameState.getScore(),
                 gameState.getShipsDestroyed(), System.currentTimeMillis());
-        if (recordsService.completeRun(completedRun))
+        if (recordsService.completeRun(completedRun, result.cleared()))
             LOGGER.info("Completed run recorded:\n" + RunRecordFormatter.format(completedRun));
 
         LOGGER.info("Starting " + WIDTH + "x" + HEIGHT
@@ -299,10 +280,49 @@ public final class Core {
         long creditsEarned = campaignRewards.getRunCreditsEarned();
         LOGGER.info("Credits earned in this run: " + creditsEarned);
         currentScreen = new ScoreScreen(width, height, FPS, gameState,
-                recordsService.getCurrentRunUnlocks(), creditsEarned);
+                recordsService.getCurrentRunUnlocks(), creditsEarned, result.cleared());
         Destination nextDestination = frame.setScreen(currentScreen);
         LOGGER.info("Closing score screen.");
         return nextDestination;
+    }
+
+    static GameScreen createCampaignStage(final GameState state, final int width, final int height,
+            final ShipType ship, final RunSession runSession, final CampaignUpgrades upgrades) {
+        if (state.getLevel() == GameScreen.STAGE_EIGHT)
+            return GameScreen.forStageEightBoss(state, width, height, FPS, ship, runSession, upgrades);
+
+        boolean bonusLife = state.getLevel() % EXTRA_LIFE_FRECUENCY == 0
+                && state.getLivesRemaining() < upgrades.getMaxLives(ship);
+        return new GameScreen(state,
+                Collections.singletonList(applyDifficulty(CampaignStageData.getStageSettings(state.getLevel()))),
+                bonusLife, width, height, FPS, ship, runSession, upgrades);
+    }
+
+    record CampaignStageResult(GameState state, boolean cleared) {}
+
+    /** Plays until a stage fails or the last stage available on this run is cleared. */
+    static CampaignStageResult playCampaignStages(final GameState initialState,
+            final boolean clearedBeforeRun, final Function<GameState, CampaignStageResult> playStage) {
+        GameState state = initialState;
+        int lastRegularStage = CampaignStageData.getTotalStages();
+        while (true) {
+            CampaignStageResult result = playStage.apply(state);
+            GameState finishedStage = result.state();
+            int level = finishedStage.getLevel();
+            if (!result.cleared()) {
+                LOGGER.info("Stage " + level + " failed. Not advancing.");
+                return result;
+            }
+
+            boolean bonusStageAvailable = level == lastRegularStage
+                    && clearedBeforeRun && finishedStage.getLivesRemaining() >= 2;
+            if (level >= lastRegularStage && !bonusStageAvailable)
+                return result;
+
+            state = finishedStage.nextLevel();
+            CampaignManager.updateMaxCampaignStage(state.getLevel());
+            LOGGER.info("Highest Stage is: " + CampaignManager.getMaxCampaignStage());
+        }
     }
 
     /** Returns the chosen ship, or the current ship when selection is cancelled. */
@@ -536,6 +556,10 @@ public final class Core {
     public static Cooldown getVariableCooldown(final int milliseconds,
             final int variance) {
         return new Cooldown(milliseconds, variance);
+    }
+
+    static RecordsService initializeRecords(final Path profile, final ShopController shop) {
+        return new RecordsService(profile, () -> shop.grantUnlock(ShipSkin.DREADNOUGHT.getId()));
     }
 
     public static RecordsService getRecordsService() {

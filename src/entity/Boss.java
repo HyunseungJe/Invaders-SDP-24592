@@ -3,6 +3,7 @@ package entity;
 import java.awt.Color;
 
 import engine.DrawManager.SpriteType;
+import vfx.StageEightBossSprite;
 
 /**
  * Implements the boss, a strong enemy that moves left and right
@@ -13,10 +14,9 @@ import engine.DrawManager.SpriteType;
  */
 public class Boss extends Entity {
 
-    /** Width of the boss in pixels. */
-    public static final int WIDTH = 16 * 2;
-    /** Height of the boss in pixels. */
-    public static final int HEIGHT = 7 * 2;
+    /** Size of the original bosses, based on the bonus ship sprite. */
+    private static final int STANDARD_WIDTH = 16 * 2;
+    private static final int STANDARD_HEIGHT = 7 * 2;
 
     /** States the boss can be in. */
     public enum State {
@@ -28,7 +28,10 @@ public class Boss extends Entity {
         /** Slow boss. */
         BOSS_A(850, 1, 0.5, 0.25, 500),
         /** Fast boss, gets stronger earlier. */
-        BOSS_B(800, 3, 0.7, 0.4, 800);
+        BOSS_B(800, 3, 0.7, 0.4, 800),
+        /** Oversized final Campaign boss. */
+        STAGE_EIGHT(3200, 0, 0.7, 0.35, 1200, StageEightBossSprite.WIDTH,
+                StageEightBossSprite.HEIGHT, SpriteType.StageEightBoss);
 
         /** Maximum health of this kind of boss. */
         private final int maxHealth;
@@ -40,15 +43,33 @@ public class Boss extends Entity {
         private final double phase3Threshold;
         /** Score given to the player for defeating this boss (temporary). */
         private final int pointValue;
+        private final int width;
+        private final int height;
+        private final SpriteType spriteType;
 
         BossType(final int maxHealth, final int speed,
                  final double phase2Threshold, final double phase3Threshold,
                  final int pointValue) {
+            this(maxHealth, speed, phase2Threshold, phase3Threshold, pointValue,
+                    STANDARD_WIDTH, STANDARD_HEIGHT, SpriteType.EnemyShipSpecial);
+        }
+
+        BossType(final int maxHealth, final int speed,
+                 final double phase2Threshold, final double phase3Threshold,
+                 final int pointValue, final int width, final int height,
+                 final SpriteType spriteType) {
             this.maxHealth = maxHealth;
             this.speed = speed;
             this.phase2Threshold = phase2Threshold;
             this.phase3Threshold = phase3Threshold;
             this.pointValue = pointValue;
+            this.width = width;
+            this.height = height;
+            this.spriteType = spriteType;
+        }
+
+        public int getWidth() {
+            return this.width;
         }
 
         public int getMaxHealth() {
@@ -84,8 +105,6 @@ public class Boss extends Entity {
     private final int maxHealth;
     /** Current health of the boss. */
     private int currentHealth;
-    /** Horizontal speed in pixels per frame. */
-    private int speed;
     /** Moving direction: 1 is right, -1 is left. */
     private int direction;
     /** Current state of the boss. */
@@ -104,14 +123,12 @@ public class Boss extends Entity {
      *            Kind of boss to create.
      */
     public Boss(final int positionX, final int positionY, final BossType type) {
-        // Temporarily reuses the bonus ship sprite (16 x 7 cells, 2px each).
-        super(positionX, positionY, WIDTH, HEIGHT, Color.MAGENTA);
-        this.spriteType = SpriteType.EnemyShipSpecial;
+        super(positionX, positionY, type.width, type.height, Color.MAGENTA);
+        this.spriteType = type.spriteType;
 
         this.type = type;
         this.maxHealth = type.getMaxHealth();
         this.currentHealth = this.maxHealth;
-        this.speed = type.getSpeed();
         this.direction = 1;
         this.state = State.MOVING;
         this.phase = 1;
@@ -130,11 +147,15 @@ public class Boss extends Entity {
         if (this.state == State.DEFEATED)
             return;
 
-        // A hit only lasts one frame, then the boss keeps moving.
+        // A hit only lasts one frame.
         if (this.state == State.HIT)
             this.state = State.MOVING;
 
-        this.positionX += this.speed * this.direction;
+        int speed = getSpeed();
+        if (speed == 0)
+            return;
+
+        this.positionX += speed * this.direction;
 
         if (this.positionX < leftLimit) {
             this.positionX = leftLimit;
@@ -181,13 +202,10 @@ public class Boss extends Entity {
     private void updatePhase() {
         double healthRatio = (double) this.currentHealth / this.maxHealth;
 
-        if (this.phase < 3 && healthRatio < this.type.getPhase3Threshold()) {
+        if (this.phase < 3 && healthRatio < this.type.getPhase3Threshold())
             this.phase = 3;
-            this.speed = this.type.getSpeed() + PHASE_3_SPEED_BONUS;
-        } else if (this.phase < 2 && healthRatio < this.type.getPhase2Threshold()) {
+        else if (this.phase < 2 && healthRatio < this.type.getPhase2Threshold())
             this.phase = 2;
-            this.speed = this.type.getSpeed() + PHASE_2_SPEED_BONUS;
-        }
     }
 
     /**
@@ -211,7 +229,14 @@ public class Boss extends Entity {
     }
 
     public final int getSpeed() {
-        return this.speed;
+        int baseSpeed = this.type.getSpeed();
+        if (baseSpeed == 0)
+            return 0;
+        return baseSpeed + switch (this.phase) {
+            case 2 -> PHASE_2_SPEED_BONUS;
+            case 3 -> PHASE_3_SPEED_BONUS;
+            default -> 0;
+        };
     }
 
     public final int getDirection() {

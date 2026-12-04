@@ -14,8 +14,6 @@ final class MenuSelection {
     static final String MENU_BACK_SOUND = "audio/sfx/menu_back.wav";
     static final String MENU_MUSIC = "audio/bgm/music_menu.wav";
 
-    private static final int SELECTION_TIME = 200;
-
     enum Result {
         NOTHING,
         MOVED,
@@ -43,7 +41,7 @@ final class MenuSelection {
         this.optionCount = optionCount;
         this.selectedIndex = selectedIndex;
         this.confirmOnPress = confirmOnPress;
-        this.selectionCooldown = Core.getCooldown(SELECTION_TIME);
+        this.selectionCooldown = Core.getCooldown(Screen.MENU_INPUT_INTERVAL_MS);
         this.selectionCooldown.reset();
     }
 

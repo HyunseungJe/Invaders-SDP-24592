@@ -1,5 +1,7 @@
 package engine;
 
+import boss.BossHudInfo;
+import entity.ShipSkin;
 import entity.ShipType;
 import entity.item.ChameleonHull;
 
@@ -17,9 +19,12 @@ import java.util.Map;
 import java.util.logging.Logger;
 import java.util.Locale;
 
+import screen.HangarScreen;
 import screen.Screen;
+import screen.ShipCustomization;
 import screen.ShopScreen;
 import screen.LoadoutScreen;
+import shop.ShopController.SaveStatus;
 import hud.BuffHud;
 import hud.FloatingScoreHud;
 import records.Achievement;
@@ -34,6 +39,7 @@ import entity.Ship;
 import entity.Bullet;
 import vfx.Icon;
 import vfx.ShipSprites;
+import vfx.StageEightBossSprite;
 
 /**
  * Manages screen drawing.
@@ -104,6 +110,7 @@ public final class DrawManager {
         EnemyShipC2,
         /** Bonus ship. */
         EnemyShipSpecial,
+        StageEightBoss,
         /** Hyperfire falling power-up. */
         Hyperfire,
         /** Energy Shield item. */
@@ -268,12 +275,12 @@ public final class DrawManager {
             return;
         }
 
-        boolean[][] image = spriteMap.get(entity.getSpriteType());
-
-        if (entity instanceof Ship
-                && entity.getSpriteType() == SpriteType.Ship) {
-            image = ShipSprites.forType(((Ship) entity).getShipType());
+        if (entity.getSpriteType() == SpriteType.StageEightBoss) {
+            StageEightBossSprite.draw(backBufferGraphics, positionX, positionY);
+            return;
         }
+
+        boolean[][] image = spriteMap.get(entity.getSpriteType());
 
         if (entity instanceof Bullet
                 && entity.getSpriteType() == SpriteType.Bullet) {
@@ -287,9 +294,17 @@ public final class DrawManager {
             return;
         }
 
-        if (entity instanceof Ship
-                && ((Ship) entity).isChameleonHullActive()) {
-            image = ChameleonHull.getBallSprite();
+        if (entity instanceof Ship ship) {
+            if (ship.isChameleonHullActive()) {
+                image = ChameleonHull.getBallSprite();
+            } else if (entity.getSpriteType() == SpriteType.Ship) {
+                Color[][] skinSprite = ShipSprites.forShip(ship.getShipType(), ship.getSkin());
+                if (skinSprite != null && !ship.isDamageFlashRed()) {
+                    drawPixels(skinSprite, positionX, positionY);
+                    return;
+                }
+                image = ShipSprites.forType(ship.getShipType());
+            }
         }
 
         backBufferGraphics.setColor(entity.getColor());
@@ -538,6 +553,10 @@ public final class DrawManager {
         gameplayHudRenderer.drawLevel(screen, level, totalLevels);
     }
 
+    public void drawBossHealth(final Screen screen, final BossHudInfo boss) {
+        gameplayHudRenderer.drawBossHealth(screen, boss);
+    }
+
     /**
      * Draws a thick line from side to side of the screen.
      *
@@ -548,6 +567,17 @@ public final class DrawManager {
      */
     public void drawHorizontalLine(final Screen screen, final int positionY) {
         gameplayHudRenderer.drawHorizontalLine(screen, positionY);
+    }
+
+    /** Marks one opening before the final boss fires its bullet curtain. */
+    public void drawBossCurtainGap(final int centerX, final int halfWidth,
+            final int top, final int bottom) {
+        backBufferGraphics.setColor(new Color(0x63A99A));
+        for (int y = top + 5; y < bottom; y += 13) {
+            int endY = Math.min(y + 4, bottom);
+            backBufferGraphics.drawLine(centerX - halfWidth, y, centerX - halfWidth, endY);
+            backBufferGraphics.drawLine(centerX + halfWidth, y, centerX + halfWidth, endY);
+        }
     }
 
     /**
@@ -1134,6 +1164,10 @@ public final class DrawManager {
                 screen.getHeight() / 3 + 60, 40, mouseX, mouseY);
     }
 
+    private static final String[] HANGAR_MENU_OPTIONS = {
+            "Choose ship", "Customize ship", "Back"
+    };
+
     /** Returns the hangar menu option under the mouse, or -1 when none is hovered. */
     public int getHangarMenuOptionAt(final Screen screen,
             final int mouseX, final int mouseY) {
@@ -1141,7 +1175,7 @@ public final class DrawManager {
             return -1;
 
         return getCenteredOptionAt(screen,
-                new String[] { "Choose ship", "Choose color", "Back" },
+                HANGAR_MENU_OPTIONS,
                 screen.getHeight() / 2, fontRegularMetrics.getHeight() * 3,
                 mouseX, mouseY);
     }
@@ -1286,6 +1320,8 @@ public final class DrawManager {
             } else if (isSelected) {
                 entity.Ship previewShip = new entity.Ship(screen.getWidth() / 2 - 13,
                         startY + i * spacing - 40, type);
+                previewShip.setBaseColor(ShipCustomization.getColor());
+                previewShip.setSkin(Core.getShopController().getEquippedSkin(type));
                 drawEntity(previewShip, screen.getWidth() / 2 - 13, startY + i * spacing - 40);
             }
 
@@ -1335,17 +1371,15 @@ public final class DrawManager {
     }
 
     public void drawHangarMenu(final Screen screen, final int selectedOption) {
-        String[] labels = { "Choose ship", "Choose color", "Back" };
-
         backBufferGraphics.setColor(Color.GREEN);
         drawCenteredBigString(screen, "Hangar", screen.getHeight() / 5);
 
         int firstY = screen.getHeight() / 2;
         int spacing = fontRegularMetrics.getHeight() * 3;
-        for (int i = 0; i < labels.length; i++) {
+        for (int i = 0; i < HANGAR_MENU_OPTIONS.length; i++) {
             backBufferGraphics.setColor(
                     i == selectedOption ? Color.GREEN : Color.WHITE);
-            drawCenteredRegularString(screen, labels[i], firstY + i * spacing);
+            drawCenteredRegularString(screen, HANGAR_MENU_OPTIONS[i], firstY + i * spacing);
         }
 
         backBufferGraphics.setColor(Color.GRAY);
@@ -1354,6 +1388,121 @@ public final class DrawManager {
                 screen.getHeight() - 50);
         drawCenteredRegularString(screen, "Esc: main menu",
                 screen.getHeight() - 28);
+    }
+
+    /** Draws the Hangar ship-skin and Default-color customization screen. */
+    public void drawHangarCustomization(final Screen screen, final HangarScreen.View view) {
+        int width = screen.getWidth();
+        int height = screen.getHeight();
+        Color panel = new Color(21, 25, 47);
+        Color divider = new Color(48, 56, 83);
+        Color muted = new Color(155, 167, 194);
+        Color warning = new Color(255, 193, 109);
+
+        backBufferGraphics.setColor(GameColors.HIGHLIGHT);
+        drawCenteredBigString(screen, "Hangar", 58);
+
+        int boxWidth = 280;
+        int boxHeight = 96;
+        int boxX = (width - boxWidth) / 2;
+        int boxY = 78;
+        backBufferGraphics.setColor(panel);
+        backBufferGraphics.fillRect(boxX, boxY, boxWidth, boxHeight);
+        backBufferGraphics.setColor(divider);
+        backBufferGraphics.drawRect(boxX, boxY, boxWidth, boxHeight);
+
+        drawShipPreview(view.viewedShip(), view.previewSkin(), view.defaultColor(),
+                width / 2, boxY + 18, 4);
+
+        String badge;
+        Color badgeColor;
+        if (!view.shipAvailable()) {
+            badge = "Ship locked - unlock in Shop";
+            badgeColor = warning;
+        } else if (view.previewSkin() == view.equippedSkin()) {
+            badge = "Equipped on " + view.viewedShip().getName();
+            badgeColor = GameColors.HIGHLIGHT;
+        } else if (view.skinUnlocked()) {
+            badge = "Owned - Space/Enter to equip";
+            badgeColor = GameColors.TEXT;
+        } else {
+            ShipSkin skin = view.previewSkin();
+            badge = skin.getUnlockSource() == ShipSkin.UnlockSource.ACHIEVEMENT
+                    ? "Locked - Achievement"
+                    : "Locked - " + skin.getUnlockSourceLabel();
+            badgeColor = warning;
+        }
+        backBufferGraphics.setColor(badgeColor);
+        drawCenteredRegularString(screen, badge, boxY + 80);
+
+        String shipValue = "< " + view.viewedShip().getName()
+                + (view.shipAvailable() ? "" : " [LOCKED]") + " >";
+        drawHangarRow(screen, "Ship: " + shipValue,
+                "Equipped: " + view.equippedSkin().getName(),
+                214, view.focusedRow() == HangarScreen.ROW_SHIP, muted);
+
+        String skinValue = "< " + view.previewSkin().getName() + " >";
+        String skinSub = view.previewSkin().getFitsLabel() + " | "
+                + (view.previewSkin() == view.equippedSkin() ? "Equipped"
+                : (view.skinUnlocked() ? "Owned" : view.previewSkin().getUnlockSourceLabel()));
+        drawHangarRow(screen, "Skin: " + skinValue, skinSub,
+                274, view.focusedRow() == HangarScreen.ROW_SKIN, muted);
+
+        String colorValue = "< " + view.defaultColorName() + " >";
+        drawHangarRow(screen, "Default Color: " + colorValue,
+                "Used when Default skin is active",
+                334, view.focusedRow() == HangarScreen.ROW_COLOR, muted);
+
+        if (!view.feedback().isEmpty()) {
+            backBufferGraphics.setColor(view.feedbackPositive() ? GameColors.HIGHLIGHT : warning);
+            drawCenteredRegularString(screen, view.feedback(), 398);
+        }
+        if (view.saveStatus() == SaveStatus.FAILED) {
+            backBufferGraphics.setColor(warning);
+            drawCenteredRegularString(screen, "Save failed. Press R to retry.", 422);
+        } else if (view.saveStatus() == SaveStatus.SAVED) {
+            backBufferGraphics.setColor(muted);
+            drawCenteredRegularString(screen, "Progress saved.", 422);
+        }
+
+        backBufferGraphics.setColor(Color.GRAY);
+        drawCenteredRegularString(screen, "Up/Down: row   Left/Right: change", height - 54);
+        drawCenteredRegularString(screen, "Space/Enter: equip   Esc: back", height - 30);
+    }
+
+    private void drawHangarRow(final Screen screen, final String label, final String detail,
+            final int y, final boolean focused, final Color muted) {
+        backBufferGraphics.setColor(focused ? GameColors.HIGHLIGHT : Color.WHITE);
+        drawCenteredRegularString(screen, focused ? "> " + label + " <" : label, y);
+        backBufferGraphics.setColor(muted);
+        drawCenteredRegularString(screen, detail, y + 20);
+    }
+
+    private void drawShipPreview(final ShipType shipType, final ShipSkin skin,
+            final Color defaultColor, final int centerX, final int topY, final int scale) {
+        Color[][] themed = ShipSprites.forShip(shipType, skin);
+        if (themed != null) {
+            int startX = centerX - (themed.length * scale) / 2;
+            for (int i = 0; i < themed.length; i++) {
+                for (int j = 0; j < themed[i].length; j++) {
+                    if (themed[i][j] != null) {
+                        backBufferGraphics.setColor(themed[i][j]);
+                        backBufferGraphics.fillRect(startX + i * scale, topY + j * scale, scale, scale);
+                    }
+                }
+            }
+            return;
+        }
+        boolean[][] sprite = ShipSprites.forType(shipType);
+        int startX = centerX - (sprite.length * scale) / 2;
+        backBufferGraphics.setColor(defaultColor != null ? defaultColor : Color.GREEN);
+        for (int i = 0; i < sprite.length; i++) {
+            for (int j = 0; j < sprite[i].length; j++) {
+                if (sprite[i][j]) {
+                    backBufferGraphics.fillRect(startX + i * scale, topY + j * scale, scale, scale);
+                }
+            }
+        }
     }
 
     public void drawGameModeMenu(final Screen screen, final int option) {

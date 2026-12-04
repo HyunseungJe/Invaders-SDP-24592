@@ -218,6 +218,36 @@ public abstract class SpecialAttack {
         }
     }
 
+    /** Two descending rows with shared openings on either side of center. */
+    public static final class TwinCurtain extends SpecialAttack {
+        public static final int GAP_OFFSET = 105;
+        public static final int GAP_HALF_WIDTH = 42;
+        private static final int REACH = 210;
+        private static final int SPACING = 14;
+
+        public TwinCurtain(final int cooldownMilliseconds, final int windupMilliseconds) {
+            super("twin_curtain", cooldownMilliseconds, windupMilliseconds);
+        }
+
+        @Override
+        protected List<BossBullet> perform(final int originX, final int originY,
+                final int targetX, final int targetY, final int damage) {
+            List<BossBullet> bullets = new ArrayList<>();
+            addRow(bullets, originX, originY, damage, 0, 6.8);
+            addRow(bullets, originX, originY, damage, SPACING / 2, 4.4);
+            return bullets;
+        }
+
+        private void addRow(final List<BossBullet> bullets, final int originX,
+                final int originY, final int damage, final int stagger, final double speed) {
+            for (int offset = -REACH + stagger; offset <= REACH; offset += SPACING) {
+                if (Math.abs(Math.abs(offset) - GAP_OFFSET) <= GAP_HALF_WIDTH)
+                    continue;
+                bullets.add(new BossBullet(originX + offset, originY, 0, speed, damage, true));
+            }
+        }
+    }
+
     /**
      * Raises the attack speed for a short time. Fires no bullets itself.
      */

@@ -144,6 +144,8 @@ public final class BossAttackConfig {
         switch (type) {
         case BOSS_B:
             return createBossB();
+        case STAGE_EIGHT:
+            return createStageEightBoss();
         case BOSS_A:
         default:
             return createBossA();
@@ -188,6 +190,22 @@ public final class BossAttackConfig {
         return new BossAttackConfig(1500, 1,
                 new PhaseConfig[] { phase1, phase2, phase3 },
                 new SpecialAttack.RapidFire(10000, 800, 0.4, 3000));
+    }
+
+    private static BossAttackConfig createStageEightBoss() {
+        AttackPattern crossfire = new AttackPattern.Crossfire(132, 4.9, 3, 12);
+        AttackPattern denseCrossfire = new AttackPattern.Crossfire(132, 5.4, 5, 10);
+        PhaseConfig phase1 = new PhaseConfig(1.0, false)
+                .add(crossfire, 1);
+        PhaseConfig phase2 = new PhaseConfig(0.78, false)
+                .add(denseCrossfire, 2)
+                .add(new AttackPattern.SpreadShot(4.8, 9, 88), 1);
+        PhaseConfig phase3 = new PhaseConfig(0.63, true)
+                .add(denseCrossfire, 1)
+                .add(new AttackPattern.SpreadShot(5.7, 11, 104), 2);
+        return new BossAttackConfig(1100, 1,
+                new PhaseConfig[] { phase1, phase2, phase3 },
+                new SpecialAttack.TwinCurtain(5600, 1700));
     }
 
     /**

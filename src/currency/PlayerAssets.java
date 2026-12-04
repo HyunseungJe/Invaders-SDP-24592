@@ -11,6 +11,7 @@ public class PlayerAssets {
     private CurrencyBalance currencyBalance = new CurrencyBalance();
     private UnlockManager unlockManager = new UnlockManager();
     private Map<String, Integer> itemQuantities = new HashMap<>();
+    private Map<String, String> equippedSkins = new HashMap<>();
 
     public int getBalance() {
         return currencyBalance.getBalance();
@@ -34,6 +35,11 @@ public class PlayerAssets {
 
     boolean unlock(String contentId) {
         return unlockManager.unlock(contentId);
+    }
+
+    /** Grants a non-purchase unlock (such as an achievement reward) without spending currency. */
+    public boolean grantUnlock(String contentId) {
+        return unlock(contentId);
     }
 
     /** Deducts currency for an unlock and refunds it if ownership cannot be granted. */
@@ -74,12 +80,39 @@ public class PlayerAssets {
         return true;
     }
 
-    public PlayerAssetsState snapshot() {
-        return new PlayerAssetsState(getBalance(), unlockManager.copyUnlockedContentIds(),
-                itemQuantities);
+    /** Returns the saved equipped skin ID for a ship, or null when using default. */
+    public String getEquippedSkinId(String shipId) {
+        if (shipId == null || shipId.trim().isEmpty()) {
+            return null;
+        }
+        return equippedSkins.get(shipId);
     }
 
-    /** Restore the validated snapshot atomically, retaining all saved item IDs. */
+    /**
+     * Updates a ship's equipped skin ID (or clears back to default when skinId is null/blank).
+     *
+     * @return true if the stored selection changed
+     */
+    public boolean setEquippedSkin(String shipId, String skinId) {
+        if (shipId == null || shipId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Ship ID cannot be null or blank.");
+        }
+        if (skinId == null || skinId.trim().isEmpty()) {
+            return equippedSkins.remove(shipId) != null;
+        }
+        if (skinId.equals(equippedSkins.get(shipId))) {
+            return false;
+        }
+        equippedSkins.put(shipId, skinId);
+        return true;
+    }
+
+    public PlayerAssetsState snapshot() {
+        return new PlayerAssetsState(getBalance(), unlockManager.copyUnlockedContentIds(),
+                itemQuantities, equippedSkins);
+    }
+
+    /** Restore the validated snapshot atomically, retaining all saved item and skin IDs. */
     public boolean restore(PlayerAssetsState state) {
         if (state == null) return false;
         CurrencyBalance restoredBalance;
@@ -95,6 +128,7 @@ public class PlayerAssets {
         currencyBalance = restoredBalance;
         unlockManager = restoredUnlocks;
         itemQuantities = new HashMap<>(state.getItemQuantities());
+        equippedSkins = new HashMap<>(state.getEquippedSkins());
         return true;
     }
 }

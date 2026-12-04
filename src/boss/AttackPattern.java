@@ -113,4 +113,42 @@ public interface AttackPattern {
             return bullets;
         }
     }
+
+    /** Aimed fans from the two outer guns of a wide boss. */
+    final class Crossfire implements AttackPattern {
+        private final int gunOffset;
+        private final double speed;
+        private final int shotsPerGun;
+        private final double angleStep;
+
+        public Crossfire(final int gunOffset, final double speed,
+                final int shotsPerGun, final double angleStep) {
+            this.gunOffset = gunOffset;
+            this.speed = speed;
+            this.shotsPerGun = shotsPerGun;
+            this.angleStep = angleStep;
+        }
+
+        @Override
+        public String getName() {
+            return "crossfire";
+        }
+
+        @Override
+        public List<BossBullet> fire(final int originX, final int originY,
+                final int targetX, final int targetY, final int damage) {
+            List<BossBullet> bullets = new ArrayList<>(this.shotsPerGun * 2);
+            for (int side = -1; side <= 1; side += 2) {
+                int gunX = originX + side * this.gunOffset;
+                double aim = BossBullet.angleTo(gunX, originY, targetX, targetY);
+                double first = aim - (this.shotsPerGun - 1) * this.angleStep / 2;
+                for (int shot = 0; shot < this.shotsPerGun; shot++) {
+                    double angle = first + shot * this.angleStep;
+                    bullets.add(BossBullet.fromAngle(gunX, originY, angle,
+                            this.speed, damage, false));
+                }
+            }
+            return bullets;
+        }
+    }
 }

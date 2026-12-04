@@ -40,6 +40,7 @@ public final class BossEvent implements GameplayEvent {
     private final Type type;
     /** Kind of boss. */
     private final Boss.BossType bossType;
+    private final int bossWidth;
     /** Horizontal center of the boss. */
     private final int positionX;
     /** Vertical center of the boss. */
@@ -71,6 +72,7 @@ public final class BossEvent implements GameplayEvent {
             final boolean windup, final int bulletCount) {
         this.type = type;
         this.bossType = boss.getType();
+        this.bossWidth = boss.getWidth();
         this.positionX = boss.getPositionX() + boss.getWidth() / 2;
         this.positionY = boss.getPositionY() + boss.getHeight() / 2;
         this.currentHealth = boss.getCurrentHealth();
@@ -119,6 +121,10 @@ public final class BossEvent implements GameplayEvent {
 
     public Boss.BossType getBossType() {
         return this.bossType;
+    }
+
+    public int getBossWidth() {
+        return this.bossWidth;
     }
 
     public int getPositionX() {

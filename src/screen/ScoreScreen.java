@@ -4,7 +4,6 @@ import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
-import campaign.CampaignStageData;
 import engine.Cooldown;
 import engine.Core;
 import engine.GameState;
@@ -17,7 +16,6 @@ import java.util.ArrayList;
 
 public class ScoreScreen extends Screen {
 
-    private static final int SELECTION_TIME = 200;
     private static final int MAX_HIGH_SCORE_NUM = 7;
     private static final int FIRST_CHAR = 65;
     private static final int LAST_CHAR = 90;
@@ -38,22 +36,13 @@ public class ScoreScreen extends Screen {
     private int nameCharSelected;
     private Cooldown selectionCooldown;
 
-    public ScoreScreen(final int width, final int height, final int fps, final GameState state) {
-        this(width,height,fps,state,Collections.<Achievement>emptyList());
-    }
-
-    public ScoreScreen(final int width, final int height, final int fps,
-                       final GameState gameState, final List<Achievement> unlocks) {
-        this(width, height, fps, gameState, unlocks, 0);
-    }
-
     /**
      * @param creditsEarned
      *            Credits earned during the run that just ended.
      */
     public ScoreScreen(final int width, final int height, final int fps,
                        final GameState gameState, final List<Achievement> unlocks,
-                       final long creditsEarned) {
+                       final long creditsEarned, final boolean campaignCleared) {
         super(width,height,fps);
         this.runUnlocks = new ArrayList<Achievement>(unlocks);
         this.creditsEarned = creditsEarned;
@@ -61,7 +50,7 @@ public class ScoreScreen extends Screen {
         this.modeLabel = "mode: " + difficultyName(GameplayConfig.getDifficulty());
         this.level = gameState.getLevel();
         this.stageFailed = gameState.getLivesRemaining() == 0;
-        this.gameCleared = !this.stageFailed && gameState.getLevel() > CampaignStageData.getTotalStages();
+        this.gameCleared = !this.stageFailed && campaignCleared;
         this.score = gameState.getScore();
         this.livesRemaining = gameState.getLivesRemaining();
         this.bulletsShot = gameState.getBulletsShot();
@@ -69,7 +58,7 @@ public class ScoreScreen extends Screen {
         this.isNewRecord = false;
         this.name = "AAA".toCharArray();
         this.nameCharSelected = 0;
-        this.selectionCooldown = Core.getCooldown(SELECTION_TIME);
+        this.selectionCooldown = Core.getCooldown(MENU_INPUT_INTERVAL_MS);
         this.selectionCooldown.reset();
 
         try {

@@ -3,14 +3,16 @@ package shop;
 import currency.PlayerAssets;
 import currency.PlayerAssetsState;
 import engine.Core;
+import entity.ShipSkin;
 import entity.ShipType;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Coordinates shop purchases, consumable use and saving on the gameplay thread. */
+/** Coordinates shop purchases, consumable use, skin selections and saving on the gameplay thread. */
 public final class ShopController {
     public enum SaveStatus { NOT_NEEDED, SAVED, FAILED }
 
@@ -62,6 +64,63 @@ public final class ShopController {
         if (type == null) return false;
         ShopProduct product = productsById.get(ShopProduct.shipId(type));
         return product != null && product.getShipType() == type && purchases.isAvailable(product);
+    }
+
+    /** Returns whether a skin theme is owned (or included by default). */
+    public synchronized boolean isSkinUnlocked(ShipSkin skin) {
+        if (skin == null) return false;
+        return skin.isAvailableByDefault() || assets.isUnlocked(skin.getId());
+    }
+
+    /** Returns whether the player can equip this skin on the given ship hull. */
+    public synchronized boolean isSkinAvailableForShip(ShipType shipType, ShipSkin skin) {
+        return shipType != null && skin != null
+                && isShipAvailable(shipType)
+                && skin.fits(shipType)
+                && isSkinUnlocked(skin);
+    }
+
+    /** Returns all owned themes compatible with an available ship hull. */
+    public synchronized List<ShipSkin> getAvailableSkinsForShip(ShipType shipType) {
+        if (!isShipAvailable(shipType)) return List.of();
+        List<ShipSkin> available = new ArrayList<>();
+        for (ShipSkin skin : ShipSkin.compatibleWith(shipType)) {
+            if (isSkinUnlocked(skin)) {
+                available.add(skin);
+            }
+        }
+        return Collections.unmodifiableList(available);
+    }
+
+    /** Returns the equipped skin for a ship hull, falling back to Default if none or unavailable. */
+    public synchronized ShipSkin getEquippedSkin(ShipType shipType) {
+        if (shipType == null) return ShipSkin.DEFAULT;
+        ShipSkin skin = ShipSkin.fromId(assets.getEquippedSkinId(ShopProduct.shipId(shipType)));
+        return skin != null && skin.fits(shipType) && isSkinUnlocked(skin) ? skin : ShipSkin.DEFAULT;
+    }
+
+    /**
+     * Equips an owned, compatible skin theme for one ship hull without changing
+     * any other ship's equipped selection, persisting the change when modified.
+     */
+    public synchronized boolean equipSkin(ShipType shipType, ShipSkin skin) {
+        if (!isSkinAvailableForShip(shipType, skin)) {
+            return false;
+        }
+        String targetSkinId = skin.isAvailableByDefault() ? null : skin.getId();
+        if (assets.setEquippedSkin(ShopProduct.shipId(shipType), targetSkinId)) {
+            saveLatestAssets();
+        }
+        return true;
+    }
+
+    /** Grants a non-purchase unlock (such as an achievement reward) and saves assets. */
+    public synchronized boolean grantUnlock(String contentId) {
+        if (!assets.grantUnlock(contentId)) {
+            return false;
+        }
+        saveLatestAssets();
+        return true;
     }
 
     public synchronized PlayerAssetsState snapshot() {

@@ -6,6 +6,8 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 
 import currency.PlayerAssetsState;
+import entity.ShipSkin;
+import entity.ShipType;
 import screen.ShopScreen.View;
 import shop.PermanentUpgrade;
 import shop.ShopController.SaveStatus;
@@ -139,10 +141,25 @@ final class ShopRenderer {
         String name = upgrade == null ? product.getName() : upgrade.getName() + " Upgrade";
         int y = drawWrapped(graphics, name, x, DETAIL_TOP + 24, textWidth, 2, 18, PRODUCT_TITLE,
                 GameColors.TEXT);
-        String description = upgrade == null ? product.getDescription() : upgradeDetails(upgrade, assets);
-        int descriptionBottom = actionY - 15;
-        int lines = y <= descriptionBottom ? (descriptionBottom - y) / 16 + 1 : 0;
-        drawWrapped(graphics, description, x, y, textWidth, lines, 16, BODY, MUTED);
+
+        boolean isSkin = product.getCategory() == Category.SKIN || product.getFitsLabel() != null;
+        if (isSkin) {
+            String meta = skinMetaLine(product);
+            drawText(graphics, meta, x, y, textWidth, SMALL, GameColors.TEXT);
+            y += 16;
+            int previewSpace = product.getShipSkin() != null ? 44 : 0;
+            int descriptionBottom = actionY - 15 - previewSpace;
+            int lines = y <= descriptionBottom ? (descriptionBottom - y) / 16 + 1 : 0;
+            y = drawWrapped(graphics, product.getDescription(), x, y, textWidth, Math.max(1, lines), 16, BODY, MUTED);
+            if (product.getShipSkin() != null) {
+                drawSkinHullPreviews(graphics, product, x, y + 4, textWidth);
+            }
+        } else {
+            String description = upgrade == null ? product.getDescription() : upgradeDetails(upgrade, assets);
+            int descriptionBottom = actionY - 15;
+            int lines = y <= descriptionBottom ? (descriptionBottom - y) / 16 + 1 : 0;
+            drawWrapped(graphics, description, x, y, textWidth, lines, 16, BODY, MUTED);
+        }
 
         String action;
         Color color = GameColors.HIGHLIGHT;
@@ -154,7 +171,12 @@ final class ShopRenderer {
             color = MUTED;
         } else if (product.getCategory() != Category.CONSUMABLE
                 && assets.getUnlockedContentIds().contains(product.getId())) {
-            action = upgrade == null ? "Already owned" : "Max level reached";
+            action = upgrade != null ? "Max level reached"
+                    : (isSkin ? "Already owned  ·  Equip in Hangar" : "Already owned");
+            color = MUTED;
+        } else if (!product.isPurchasable()) {
+            action = product.getUnlockSourceLabel() == null
+                    ? "Unavailable" : "Unlock via " + product.getUnlockSourceLabel();
             color = MUTED;
         } else if (assets.getBalance() < product.getPrice()) {
             action = "Need " + (product.getPrice() - assets.getBalance()) + " more Credits";
@@ -163,6 +185,51 @@ final class ShopRenderer {
             action = "Enter / Space   Buy for " + product.getPrice() + " C";
         }
         drawText(graphics, action, x, actionY, textWidth, LABEL, color);
+    }
+
+    static String skinMetaLine(ShopProduct product) {
+        String fits = product.getFitsLabel();
+        String source = product.getUnlockSourceLabel();
+        if (fits != null && source != null) {
+            return fits + "   ·   Source: " + source;
+        }
+        if (fits != null) return fits;
+        return source == null ? "" : "Source: " + source;
+    }
+
+    private void drawSkinHullPreviews(Graphics graphics, ShopProduct product, int x, int y, int width) {
+        ShipSkin skin = product.getShipSkin();
+        ShipType[] allTypes = ShipType.values();
+        int count = 0;
+        for (ShipType type : allTypes) {
+            if (product.fits(type)) count++;
+        }
+        if (count == 0) return;
+
+        int slotWidth = width / count;
+        int slot = 0;
+        for (ShipType type : allTypes) {
+            if (!product.fits(type)) continue;
+            int centerX = x + slot * slotWidth + slotWidth / 2;
+            Color[][] pixels = ShipSprites.forShip(type, skin);
+            if (pixels != null) {
+                drawColorSprite(graphics, pixels, centerX - pixels.length, y, 2);
+            } else {
+                drawMonoSprite(graphics, ShipSprites.forType(type), centerX - 13, y, 2, GameColors.TEXT);
+            }
+            String hullLabel = shortHullName(type);
+            int labelWidth = graphics.getFontMetrics(SMALL).stringWidth(hullLabel);
+            drawText(graphics, hullLabel, centerX - labelWidth / 2, y + 30, slotWidth - 4, SMALL, MUTED);
+            slot++;
+        }
+    }
+
+    private static String shortHullName(ShipType type) {
+        return switch (type) {
+            case STANDARD -> "Standard";
+            case SPEEDSTER -> "Speedster";
+            case TANK -> "Heavy Tank";
+        };
     }
 
     private String upgradeDetails(PermanentUpgrade upgrade, PlayerAssetsState assets) {
@@ -186,22 +253,29 @@ final class ShopRenderer {
         }
         if (product.isAvailableByDefault()) return "Included";
         if (assets.getUnlockedContentIds().contains(product.getId())) return "Owned";
+        if (!product.isPurchasable()) {
+            return product.getUnlockSource() == ShipSkin.UnlockSource.ACHIEVEMENT
+                    ? "Achievement" : "Locked";
+        }
         return product.getPrice() + " C";
     }
 
     private void drawProductIcon(Graphics graphics, ShopProduct product, PermanentUpgrade upgrade, int x, int y) {
         if (product.getShipType() != null) {
             boolean[][] sprite = ShipSprites.forType(product.getShipType());
-            graphics.setColor(GameColors.TEXT);
-            for (int column = 0; column < sprite.length; column++) {
-                for (int row = 0; row < sprite[column].length; row++) {
-                    if (sprite[column][row]) {
-                        graphics.fillRect(x - sprite.length / 2 + column, y - sprite[column].length / 2 + row,
-                                1, 1);
-                    }
-                }
-            }
+            drawMonoSprite(graphics, sprite, x - sprite.length / 2, y - sprite[0].length / 2, 1, GameColors.TEXT);
             return;
+        }
+        if (product.getShipSkin() != null) {
+            ShipType previewHull = ShipType.STANDARD;
+            if (!product.fits(previewHull) && !product.getCompatibleShips().isEmpty()) {
+                previewHull = product.getCompatibleShips().iterator().next();
+            }
+            Color[][] pixels = ShipSprites.forShip(previewHull, product.getShipSkin());
+            if (pixels != null) {
+                drawColorSprite(graphics, pixels, x - pixels.length / 2, y - pixels[0].length / 2, 1);
+                return;
+            }
         }
         Icon icon = Icon.SHOP;
         if (upgrade != null) {
@@ -211,10 +285,32 @@ final class ShopRenderer {
                 case RELOADER -> Icon.UPGRADE_RELOADER;
                 default -> Icon.SHOP;
             };
-        } else if (product.getCategory() == Category.UNLOCKABLE) {
+        } else if (product.getCategory() == Category.UNLOCKABLE || product.getCategory() == Category.SKIN) {
             icon = Icon.LOCK;
         }
         context.drawIcon(icon, x - icon.getWidth() / 2, y - icon.getHeight() / 2, 1);
+    }
+
+    private static void drawMonoSprite(Graphics graphics, boolean[][] sprite, int x, int y, int scale, Color color) {
+        graphics.setColor(color);
+        for (int column = 0; column < sprite.length; column++) {
+            for (int row = 0; row < sprite[column].length; row++) {
+                if (sprite[column][row]) {
+                    graphics.fillRect(x + column * scale, y + row * scale, scale, scale);
+                }
+            }
+        }
+    }
+
+    private static void drawColorSprite(Graphics graphics, Color[][] pixels, int x, int y, int scale) {
+        for (int column = 0; column < pixels.length; column++) {
+            for (int row = 0; row < pixels[column].length; row++) {
+                if (pixels[column][row] != null) {
+                    graphics.setColor(pixels[column][row]);
+                    graphics.fillRect(x + column * scale, y + row * scale, scale, scale);
+                }
+            }
+        }
     }
 
     private void drawFooter(Graphics graphics, int width, int height, View view) {

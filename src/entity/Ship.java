@@ -15,8 +15,14 @@ import java.util.Set;
 public class Ship extends Entity {
     private Color baseColor = DEFAULT_COLOR;
 
+    /** Equipped cosmetic skin theme; purely visual and never alters stats. */
+    private ShipSkin skin = ShipSkin.DEFAULT;
+
     /** Type of this ship, which supplies its speed, fire rate and lives. */
     private final ShipType shipType;
+
+    /** Whether the ship is currently on the red phase of damage feedback. */
+    private boolean damageFlashRed;
 
     /** Time between shots, taken from the ship type. */
     private int shootingInterval;
@@ -386,6 +392,7 @@ public class Ship extends Entity {
      * Updates status and visual feedback of the ship.
      */
     public final void update() {
+        this.damageFlashRed = false;
         if (this.chameleonHullActive) {
             long elapsed = System.nanoTime() - this.chameleonActivationTime;
 
@@ -398,6 +405,7 @@ public class Ship extends Entity {
             // Alternate red and normal for 0.5s immediately after damage
             long elapsed = System.currentTimeMillis() - this.damageFeedbackStartTime;
             if ((elapsed / FLASH_INTERVAL) % 2 == 0) {
+                this.damageFlashRed = true;
                 setColor(Color.RED);
             } else {
                 setColor(this.baseColor);
@@ -701,5 +709,23 @@ public class Ship extends Entity {
 
         this.baseColor = color;
         setColor(color);
+    }
+
+    /** Returns the cosmetic skin theme currently equipped on this ship. */
+    public final ShipSkin getSkin() {
+        return this.skin;
+    }
+
+    /** Sets the cosmetic skin theme without altering ship stats or gameplay behavior. */
+    public final void setSkin(final ShipSkin skin) {
+        if (skin == null) {
+            throw new IllegalArgumentException("Ship skin cannot be null.");
+        }
+        this.skin = skin;
+    }
+
+    /** Returns whether the ship is currently flashing red for damage feedback. */
+    public final boolean isDamageFlashRed() {
+        return this.damageFlashRed;
     }
 }

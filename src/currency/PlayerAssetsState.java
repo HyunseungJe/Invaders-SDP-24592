@@ -14,6 +14,7 @@ public final class PlayerAssetsState {
     private final int balance;
     private final Set<String> unlockedContentIds;
     private final Map<String, Integer> itemQuantities;
+    private final Map<String, String> equippedSkins;
 
     /**
      * Creates an immutable asset snapshot with validated defensive copies.
@@ -25,6 +26,20 @@ public final class PlayerAssetsState {
      * or blank, or a quantity is null or non-positive
      */
     public PlayerAssetsState(int balance, Set<String> unlockedContentIds, Map<String, Integer> itemQuantities) {
+        this(balance, unlockedContentIds, itemQuantities, Collections.emptyMap());
+    }
+
+    /**
+     * Creates an immutable asset snapshot including per-ship equipped skin IDs.
+     *
+     * @param balance the non-negative currency balance
+     * @param unlockedContentIds unlocked IDs; null set is treated as empty
+     * @param itemQuantities item quantities; null map is treated as empty
+     * @param equippedSkins map of ship IDs to equipped skin IDs; null map is treated as empty
+     * @throws IllegalArgumentException if any invariant is violated
+     */
+    public PlayerAssetsState(int balance, Set<String> unlockedContentIds, Map<String, Integer> itemQuantities,
+            Map<String, String> equippedSkins) {
         if (balance < 0) {
             throw new IllegalArgumentException("Balance cannot be negative.");
         }
@@ -59,6 +74,24 @@ public final class PlayerAssetsState {
             }
         }
         this.itemQuantities = Collections.unmodifiableMap(copyItems);
+
+        // Validate and defensively copy per-ship equipped skin selections
+        Map<String, String> copySkins = new HashMap<>();
+        if (equippedSkins != null) {
+            for (Map.Entry<String, String> entry : equippedSkins.entrySet()) {
+                String shipId = entry.getKey();
+                String skinId = entry.getValue();
+
+                if (shipId == null || shipId.trim().isEmpty()) {
+                    throw new IllegalArgumentException("Ship ID cannot be null or blank.");
+                }
+                if (skinId == null || skinId.trim().isEmpty()) {
+                    throw new IllegalArgumentException("Equipped skin ID cannot be null or blank.");
+                }
+                copySkins.put(shipId, skinId);
+            }
+        }
+        this.equippedSkins = Collections.unmodifiableMap(copySkins);
     }
 
     /**
@@ -86,5 +119,14 @@ public final class PlayerAssetsState {
      */
     public Map<String, Integer> getItemQuantities() {
         return itemQuantities;
+    }
+
+    /**
+     * Returns saved per-ship equipped skin theme IDs.
+     *
+     * @return an unmodifiable map of ship IDs to skin IDs; never null
+     */
+    public Map<String, String> getEquippedSkins() {
+        return equippedSkins;
     }
 }

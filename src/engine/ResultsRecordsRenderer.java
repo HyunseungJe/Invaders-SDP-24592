@@ -281,7 +281,15 @@ final class ResultsRecordsRenderer {
 
     void drawAchievementList(final Screen screen, final RecordsService service,
             int y) {
-        for (Achievement achievement : Achievement.values()) {
+        Achievement[] achievements = Achievement.values();
+        int lineHeight = context.regularMetrics().getHeight();
+        int entryGap = 4;
+        // Leave a full line between the last unlock date and the profile status.
+        int lastBaseline = screen.getHeight() - lineHeight * 2;
+        int available = lastBaseline - y - (achievements.length - 1) * entryGap;
+        int lineSpacing = Math.max(1, Math.min(lineHeight, available / (achievements.length * 3 - 1)));
+
+        for (Achievement achievement : achievements) {
             Long unlocked = service.getUnlockTime(achievement);
             context.graphics().setColor(
                     unlocked == null ? Color.WHITE : Color.GREEN);
@@ -291,15 +299,15 @@ final class ResultsRecordsRenderer {
                     y);
             context.graphics().setColor(Color.GRAY);
             context.drawCenteredRegularString(screen, achievement.getCondition(),
-                    y + context.regularMetrics().getHeight());
+                    y + lineSpacing);
             if (unlocked != null) {
                 context.drawCenteredRegularString(screen, "Unlocked: "
                         + DateFormat.getDateTimeInstance(DateFormat.SHORT,
                                 DateFormat.SHORT)
                                 .format(new Date(unlocked)),
-                        y + context.regularMetrics().getHeight() * 2);
+                        y + lineSpacing * 2);
             }
-            y += context.regularMetrics().getHeight() * 3 + 4;
+            y += lineSpacing * 3 + entryGap;
         }
     }
 

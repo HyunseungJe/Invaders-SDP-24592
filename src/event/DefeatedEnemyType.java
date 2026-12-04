@@ -21,6 +21,8 @@ public enum DefeatedEnemyType {
     BOSS_A,
     /** Fast boss, stronger earlier. */
     BOSS_B,
+    /** Oversized Stage 8 boss. */
+    BOSS_STAGE_EIGHT,
     /** No classification was supplied by the caller. */
     UNKNOWN
 }

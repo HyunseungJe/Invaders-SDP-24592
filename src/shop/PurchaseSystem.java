@@ -38,6 +38,9 @@ final class PurchaseSystem {
         if (isAvailable(product)) {
             return PurchaseResult.ALREADY_AVAILABLE;
         }
+        if (!product.isPurchasable()) {
+            return PurchaseResult.PRODUCT_UNAVAILABLE;
+        }
 
         for (String requiredId = product.getRequiredUnlockId(); requiredId != null;) {
             ShopProduct prerequisite = productsById.get(requiredId);

@@ -1,5 +1,6 @@
 package entity;
 
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
@@ -9,6 +10,7 @@ import boss.BossAttackConfig;
 import boss.BossAttackSystem;
 import boss.BossManager;
 import boss.BossSpawnRequest;
+import boss.SpecialAttack.TwinCurtain;
 
 /**
  * Standalone checks for the second completion condition of R4: the attack
@@ -40,6 +42,7 @@ public final class BossPhaseTest {
             checkEachPhaseHasItsOwnAttackSetup(type);
             checkLosingHealthChangesTheAttackInUse(type);
         }
+        checkStageEightPatterns();
 
         System.out.println("Boss phase checks passed.");
     }
@@ -80,8 +83,7 @@ public final class BossPhaseTest {
         damageDownTo(boss, type.getPhase2Threshold() - 0.02);
         check(boss.getPhase() == 2,
                 type + " enters phase 2 below its phase 2 threshold");
-        check(boss.getSpeed() > type.getSpeed(),
-                type + " moves faster in phase 2 than at its base speed");
+        checkPhaseSpeed(boss, type.getSpeed());
 
         int phase2Speed = boss.getSpeed();
         damageDownTo(boss, type.getPhase3Threshold() + 0.02);
@@ -92,10 +94,41 @@ public final class BossPhaseTest {
         damageDownTo(boss, type.getPhase3Threshold() - 0.02);
         check(boss.getPhase() == 3,
                 type + " enters phase 3 below its phase 3 threshold");
-        check(boss.getSpeed() > phase2Speed,
-                type + " moves faster in phase 3 than in phase 2");
+        checkPhaseSpeed(boss, phase2Speed);
         check(boss.getCurrentHealth() > 0,
                 type + " is still alive in phase 3");
+    }
+
+    private static void checkPhaseSpeed(final Boss boss, final int previousSpeed) {
+        if (boss.getType() == Boss.BossType.STAGE_EIGHT)
+            check(boss.getSpeed() == 0, "Stage 8 remains stationary across phases");
+        else
+            check(boss.getSpeed() > previousSpeed, "Moving bosses speed up across phases");
+    }
+
+    private static void checkStageEightPatterns() {
+        BossAttackConfig config = BossAttackConfig.forType(Boss.BossType.STAGE_EIGHT);
+        int center = 224;
+        List<BossBullet> crossfire = config.getPhase(1).pick(new Random(1))
+                .fire(center, 176, center, 490, 1);
+        check(crossfire.size() == 6 && crossfire.get(1).getPositionX() < center
+                        && crossfire.get(1).getSpeedX() > 0
+                        && crossfire.get(4).getPositionX() > center
+                        && crossfire.get(4).getSpeedX() < 0,
+                "Stage 8 opens with inward fire from both sides");
+
+        List<BossBullet> curtain = config.getSpecialAttack().execute(center, 176, center, 490, 1);
+        check(curtain.size() >= 30, "The final phase fires a dense curtain");
+        Set<Double> rowSpeeds = new TreeSet<>();
+        for (BossBullet bullet : curtain) {
+            int offset = bullet.getPositionX() + bullet.getWidth() / 2 - center;
+            check(Math.abs(Math.abs(offset) - TwinCurtain.GAP_OFFSET) > TwinCurtain.GAP_HALF_WIDTH,
+                    "The curtain leaves both marked openings clear");
+            check(bullet.isSpecial() && bullet.getSpeedX() == 0 && bullet.getSpeedY() > 0,
+                    "The curtain descends vertically");
+            rowSpeeds.add(bullet.getSpeedY());
+        }
+        check(rowSpeeds.size() == 2, "The curtain contains two rows traveling at different speeds");
     }
 
     /**

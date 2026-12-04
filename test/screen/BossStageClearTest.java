@@ -1,14 +1,22 @@
 package screen;
 
+import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Iterator;
 
+import campaign.CampaignUpgrades;
+import engine.Core;
+import engine.GameColors;
 import engine.GameSettings;
 import engine.GameState;
 import entity.Boss;
 import entity.EnemyShip;
 import entity.EnemyShipFormation;
+import entity.Entity;
+import entity.ShipType;
+import records.RunSession;
 
 /**
  * Standalone checks for the first completion condition of R4: a boss stage
@@ -32,6 +40,8 @@ public final class BossStageClearTest {
     public static void main(final String[] args) throws Exception {
         for (int level : GameScreen.BOSS_LEVELS)
             checkABossStageWaitsForItsBoss(level);
+        checkStageEightBoss();
+        checkBossHealthBar();
         checkAnOrdinaryStageIsNotHeldOpen();
 
         System.out.println("Boss stage clear checks passed.");
@@ -50,8 +60,82 @@ public final class BossStageClearTest {
         String stage = "Stage " + level + ": ";
         GameScreen game = newGame(level);
         emptyTheFormation(game);
-        check(formationOf(game).isEmpty(),
-                stage + "every ordinary enemy is gone");
+        checkBossBlocksClearance(game, stage);
+    }
+
+    private static void checkStageEightBoss() throws Exception {
+        GameScreen game = newStageEight();
+        game.initialize();
+        setTime(read(game, "inputDelay"), 0L);
+        Boss boss = bossOf(game);
+        check(boss != null && boss.getType() == Boss.BossType.STAGE_EIGHT,
+                "Stage 8 spawns the final boss");
+        check(boss.getWidth() == 416 && boss.getHeight() == 120
+                        && boss.getPositionX() == 16 && boss.getPositionY() == 56,
+                "The large boss is centered near the top using its actual dimensions");
+        check(boss.getMaxHealth() == 3200, "Stage 8 starts with the increased health");
+        Method collision = GameScreen.class.getDeclaredMethod("checkCollision",
+                Entity.class, Entity.class);
+        collision.setAccessible(true);
+        int wingX = boss.getPositionX() + boss.getWidth() - 2;
+        int wingY = boss.getPositionY() + boss.getHeight() / 2;
+        Entity shotAtWing = new Entity(wingX, wingY, 2, 2, Color.WHITE);
+        check((Boolean) collision.invoke(game, shotAtWing, boss),
+                "The extended body is included in the hitbox");
+        for (int phase = 1; phase <= 3; phase++) {
+            for (int frame = 0; frame < 20; frame++)
+                boss.update(1, 447);
+            check(boss.getPhase() == phase && boss.getPositionX() == 16 && boss.getPositionY() == 56,
+                    "Stage 8 holds its spawn position in phase " + phase);
+            if (phase < 3)
+                damageBoss(game, 1050);
+        }
+        checkBossBlocksClearance(game, "Stage 8: ");
+    }
+
+    private static void checkBossHealthBar() throws Exception {
+        GameScreen game = newStageEight();
+        game.initialize();
+        int maxHealth = bossOf(game).getMaxHealth();
+
+        game.update();
+        int fullWidth = healthFillWidth(36);
+        check(fullWidth == game.getWidth() && healthFillWidth(37) == fullWidth,
+                "The boss health bar spans the screen at full health");
+        check(healthFillWidth(35) == 0 && healthFillWidth(38) == 0,
+                "The boss health bar is two pixels high");
+
+        damageBoss(game, maxHealth / 2);
+        game.update();
+        int halfWidth = healthFillWidth(36);
+        BufferedImage image = (BufferedImage) read(Core.getDrawManager(), "backBuffer");
+        check(halfWidth == game.getWidth() / 2 && image.getRGB(0, 36) == GameColors.ENEMY_SPECIAL.getRGB()
+                        && image.getRGB(halfWidth, 36) != GameColors.ENEMY_SPECIAL.getRGB(),
+                "The boss health bar shrinks from the right as it takes damage");
+
+        damageBoss(game, maxHealth);
+        game.update();
+        check(healthFillWidth(36) == 0, "The boss health bar disappears on defeat");
+    }
+
+    private static int healthFillWidth(final int y) throws Exception {
+        BufferedImage image = (BufferedImage) read(Core.getDrawManager(), "backBuffer");
+        int width = 0;
+        for (int x = 0; x < image.getWidth(); x++) {
+            if (image.getRGB(x, y) == GameColors.ENEMY_SPECIAL.getRGB())
+                width++;
+        }
+        return width;
+    }
+
+    private static GameScreen newStageEight() {
+        return GameScreen.forStageEightBoss(new GameState(GameScreen.STAGE_EIGHT, 0, 2, 0, 0),
+                448, 520, 60, ShipType.STANDARD, new RunSession("stage-eight"), CampaignUpgrades.none());
+    }
+
+    private static void checkBossBlocksClearance(final GameScreen game, final String stage)
+            throws Exception {
+        check(formationOf(game).isEmpty(), stage + "no ordinary enemies remain");
 
         // 1. The boss is still alive, so the stage may not end.
         check(!isBossCleared(game),
@@ -102,6 +186,7 @@ public final class BossStageClearTest {
         game.update();
         check(levelFinished(game) && game.isStageCleared(),
                 "Stage " + level + " clears when its enemies are gone");
+        check(healthFillWidth(36) == 0, "An ordinary stage does not show a boss health bar");
     }
 
     /** @return A stage number that is not a boss stage. */

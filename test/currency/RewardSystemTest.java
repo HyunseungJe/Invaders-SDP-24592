@@ -25,7 +25,7 @@ class RewardSystemTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"A,1", "B,2", "C,3", "BONUS,5", "BOSS_A,15", "BOSS_B,15"})
+    @CsvSource({"A,1", "B,2", "C,3", "BONUS,5", "BOSS_A,15", "BOSS_B,15", "BOSS_STAGE_EIGHT,15"})
     void campaignEnemyRewardsAccumulateWithoutChangingTheBalance(String type, int amount) {
         assertEquals(amount, rewards.getEnemyReward(type));
         assertTrue(rewards.rewardEnemy(type));

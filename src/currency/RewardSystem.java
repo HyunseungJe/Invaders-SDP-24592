@@ -71,6 +71,7 @@ public class RewardSystem {
         enemyRewards.put("BONUS", 5);
         enemyRewards.put("BOSS_A", 15);
         enemyRewards.put("BOSS_B", 15);
+        enemyRewards.put("BOSS_STAGE_EIGHT", 15);
         enemyRewards.put("BASIC", 10);
         enemyRewards.put("FAST", 25);
         enemyRewards.put("TANK", 50);

@@ -11,6 +11,7 @@ import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.List;
 
+import boss.BossHudInfo;
 import entity.Entity;
 import entity.Grenade;
 import entity.GrenadeFragment;
@@ -97,6 +98,17 @@ final class GameplayHudRenderer {
         int textWidth = graphics.getFontMetrics().stringWidth(levelString);
         int levelX = (screen.getWidth() - textWidth) / 2;
         graphics.drawString(levelString, levelX, 25);
+    }
+
+    void drawBossHealth(final Screen screen, final BossHudInfo boss) {
+        if (boss == null || !boss.isVisible())
+            return;
+
+        int filledWidth = Math.max(1,
+                (int) ((long) screen.getWidth() * boss.getCurrentHealth() / boss.getMaxHealth()));
+        Graphics graphics = context.graphics();
+        graphics.setColor(GameColors.ENEMY_SPECIAL);
+        graphics.fillRect(0, 36, filledWidth, 2);
     }
 
     void drawHorizontalLine(final Screen screen, final int positionY) {
