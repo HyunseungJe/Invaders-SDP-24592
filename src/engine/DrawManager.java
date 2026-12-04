@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.Locale;
 
 import screen.Screen;
 import screen.ShopScreen;
@@ -599,6 +600,47 @@ public final class DrawManager {
         drawIcon((time / 90) % 2 == 0 ? Icon.TITLE_FLAME_LONG
                 : Icon.TITLE_FLAME_SHORT, shipX,
                 shipY + Icon.TITLE_SHIP.getHeight() * scale, scale);
+    }
+
+    /**
+     * Formats the main-menu top score banner line.
+     *
+     * @param topScore
+     *               Top entry from the local high scores list.
+     * @return Formatted banner text, or null when no score is available.
+     */
+    public static String formatTopScoreBanner(final Score topScore) {
+        if (topScore == null) {
+            return null;
+        }
+        return String.format(Locale.US, "TOP SCORE \u00B7 %s \u00B7 %,d",
+            topScore.getName(), topScore.getScore());
+    }
+
+    /**
+     * Draws the #1 high score banner centered below the game title and above
+     * the menu options.
+     *
+     * @param screen
+     *                 Screen to draw on.
+     * @param topScore
+     *                 Top entry from the high scores list, or null if none.
+     */
+    public void drawTopScoreBanner(final Screen screen, final Score topScore) {
+        String bannerText = formatTopScoreBanner(topScore);
+        if (bannerText == null) {
+            return;
+        }
+
+        Font bannerFont = fontRegular.deriveFont(12f);
+        FontMetrics bannerMetrics = backBufferGraphics.getFontMetrics(bannerFont);
+        int bannerY = screen.getHeight() * 5 / 12;
+
+        backBufferGraphics.setFont(bannerFont);
+        backBufferGraphics.setColor(GameColors.ICON_SCORE);
+        backBufferGraphics.drawString(bannerText,
+            screen.getWidth() / 2 - bannerMetrics.stringWidth(bannerText) / 2,
+            bannerY);
     }
 
     /**
