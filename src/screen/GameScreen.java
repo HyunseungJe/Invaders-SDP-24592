@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.Random;
 import campaign.CampaignStageData;
-import campaign.DifficultyAdjustWhilePlaying;
 import entity.item.ChameleonHull;
 import item.ItemDropper;
 import item.ItemManager;
@@ -448,8 +447,6 @@ public class GameScreen extends Screen {
 
     private void updatePlayerStatus() {
         this.playerStatus.update();
-        // Sends the current number of lives remaining to the DifficultyAdjustWhilePlaying class
-        DifficultyAdjustWhilePlaying.getInstance().update(this.playerStatus.getLives());
         // A shield already active at the start of the frame clears slow before movement.
         clearSlowIfEnergyShieldActive();
     }
@@ -578,9 +575,6 @@ public class GameScreen extends Screen {
                     this.screenFinishedCooldown.reset();
                     this.logger.info("Stage " + this.level + " cleared.");
                     publishLevelCompleted();
-
-                    // Notify the difficulty adjustment system when a level is cleared.
-                    DifficultyAdjustWhilePlaying.getInstance().onLevelCleared();
                 }
             }
         }

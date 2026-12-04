@@ -43,7 +43,6 @@ import screen.PlayerRecordsScreen;
 import campaign.CampaignStageData;
 import campaign.CampaignManager;
 import campaign.CampaignUpgrades;
-import campaign.DifficultyAdjustWhilePlaying;
 import screen.SettingsScreen;
 import screen.ControlsSettingsScreen;
 import screen.GameplaySettingsScreen;
@@ -236,8 +235,6 @@ public final class Core {
     /** Runs the campaign and returns the destination chosen on its score screen. */
     private static Destination playCampaign(final ShipType selectedShip, final int width, final int height,
             final ConsumableType preparedItem) {
-        // When starting a new game, reset the difficulty adjustment conditions (player has 1 life or less && player has not cleared 3 levels while on low difficulty)
-        DifficultyAdjustWhilePlaying.getInstance().reset();
         // The selected ship decides how many lives the run starts with.
         LOGGER.info("Selected ship: " + selectedShip.getName());
 

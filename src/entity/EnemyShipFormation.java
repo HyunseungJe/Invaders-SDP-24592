@@ -6,7 +6,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.logging.Logger;
-import campaign.DifficultyAdjustWhilePlaying;
 import screen.Screen;
 import level.WaveDefinition;
 import level.EnemyCell;
@@ -150,10 +149,6 @@ public class EnemyShipFormation implements Iterable<EnemyShip> {
     private List<EnemyShip> shooters;
     /** Number of not destroyed ships. */
     private int shipCount;
-    //lowers the speed of enemy bullets by half when the temporary difficulty adjustment is active
-private int getBulletSpeed() {
-    return (int)DifficultyAdjustWhilePlaying.getInstance().adjustEnemyBulletSpeed(BULLET_SPEED);
-}
     /** Actual occupied cells at the start, independent of grid capacity. */
     private int initialShipCount;
 
@@ -755,7 +750,7 @@ private int getBulletSpeed() {
 
 
 
-            bullets.add(BulletPool.getBullet(enemyX, enemyY, getBulletSpeed(),
+            bullets.add(BulletPool.getBullet(enemyX, enemyY, BULLET_SPEED,
                     Bullet.Owner.ENEMY));
             AudioManager.playSFX("audio/sfx/enemy_shoot.wav");
             return;
@@ -769,10 +764,10 @@ private int getBulletSpeed() {
         double distance = Math.sqrt(dx * dx + dy * dy);
 
         int speedX = 0;
-        int speedY = getBulletSpeed(); // Default to straight down if distance is zero.
+        int speedY = BULLET_SPEED; // Default to straight down if distance is zero.
         if (distance > 0) {
-            speedX = (int) Math.round((dx / distance) * getBulletSpeed());
-            speedY = (int) Math.round((dy / distance) * getBulletSpeed());
+            speedX = (int) Math.round((dx / distance) * BULLET_SPEED);
+            speedY = (int) Math.round((dy / distance) * BULLET_SPEED);
         }
 
         // An aimed shot can travel sideways or upwards, so the owner is set
