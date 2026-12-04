@@ -206,17 +206,6 @@ final class ResultsRecordsRenderer {
         }
     }
 
-    void drawAchievementNotice(final Screen screen,
-            final Achievement achievement) {
-        context.graphics().setColor(Color.GREEN);
-        context.drawCenteredRegularString(screen,
-                "Achievement unlocked: " + achievement.getName(),
-                screen.getHeight() / 7);
-        context.graphics().setColor(Color.WHITE);
-        context.drawCenteredRegularString(screen, achievement.getCondition(),
-                screen.getHeight() / 7 + context.regularMetrics().getHeight());
-    }
-
     void drawAchievementResults(final Screen screen, final int score,
             final int lives, final int enemies, final float accuracy,
             final boolean isNewRecord, final char[] name, final int selected,

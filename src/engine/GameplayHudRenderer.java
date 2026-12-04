@@ -2,6 +2,13 @@ package engine;
 
 import java.awt.Color;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.font.FontRenderContext;
+import java.awt.font.LineBreakMeasurer;
+import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
+import java.text.AttributedString;
+import java.util.ArrayList;
 import java.util.List;
 
 import entity.Entity;
@@ -21,6 +28,10 @@ import vfx.ParticleSystem;
 final class GameplayHudRenderer {
     private static final String[] CREDIT_SUFFIXES = { "", "K", "M", "B",
             "T", "Q" };
+    private static final int NOTICE_MARGIN = 12;
+    private static final int NOTICE_PADDING = 10;
+    private static final int NOTICE_BOTTOM_INSET = 62;
+    private static final Color NOTICE_BACKGROUND = new Color(8, 10, 28, 176);
 
     private final DrawContext context;
 
@@ -168,6 +179,71 @@ final class GameplayHudRenderer {
         } else {
             context.drawCenteredBigString(screen, "GO!", titleY);
         }
+    }
+
+    /** Draws a compact notice below the countdown band and above the ship's lane. */
+    void drawNotice(final Screen screen, final String title, final String description) {
+        int width = Math.min(360, screen.getWidth() - 2 * (NOTICE_MARGIN + NOTICE_PADDING));
+        int topLimit = screen.getHeight() / 2 + screen.getHeight() / 12 + NOTICE_MARGIN;
+        int bottom = screen.getHeight() - NOTICE_BOTTOM_INSET;
+        int lineHeight = context.regularMetrics().getHeight();
+        int rows = Math.min(5, (bottom - topLimit - 2 * NOTICE_PADDING) / lineHeight);
+        if (rows < 2 || width < context.regularMetrics().stringWidth("..."))
+            return;
+
+        Graphics2D graphics = (Graphics2D) context.graphics();
+        FontRenderContext fontContext = graphics.getFontRenderContext();
+        List<TextLayout> heading = noticeLines(title, width, Math.min(2, rows - 1), fontContext);
+        List<TextLayout> detail = noticeLines(description, width, rows - heading.size(), fontContext);
+        float textWidth = 0;
+        for (TextLayout line : heading)
+            textWidth = Math.max(textWidth, line.getAdvance());
+        for (TextLayout line : detail)
+            textWidth = Math.max(textWidth, line.getAdvance());
+        int panelWidth = (int) Math.ceil(textWidth) + 2 * NOTICE_PADDING;
+        int panelHeight = (heading.size() + detail.size()) * lineHeight + 2 * NOTICE_PADDING;
+        int left = (screen.getWidth() - panelWidth) / 2;
+        int top = bottom - panelHeight;
+        graphics.setColor(NOTICE_BACKGROUND);
+        graphics.fillRoundRect(left, top, panelWidth, panelHeight, 10, 10);
+
+        int baseline = top + NOTICE_PADDING + context.regularMetrics().getAscent();
+        graphics.setColor(GameColors.HIGHLIGHT);
+        for (TextLayout line : heading) {
+            line.draw(graphics, (screen.getWidth() - line.getAdvance()) / 2, baseline);
+            baseline += lineHeight;
+        }
+        graphics.setColor(GameColors.TEXT);
+        for (TextLayout line : detail) {
+            line.draw(graphics, (screen.getWidth() - line.getAdvance()) / 2, baseline);
+            baseline += lineHeight;
+        }
+    }
+
+    private List<TextLayout> noticeLines(final String value, final int width,
+            final int maxRows, final FontRenderContext fontContext) {
+        String text = value.strip();
+        if (text.isEmpty())
+            return List.of();
+
+        AttributedString attributed = new AttributedString(text);
+        attributed.addAttribute(TextAttribute.FONT, context.regularFont());
+        LineBreakMeasurer measurer = new LineBreakMeasurer(attributed.getIterator(), fontContext);
+        List<TextLayout> lines = new ArrayList<>();
+        while (measurer.getPosition() < text.length() && lines.size() < maxRows) {
+            int start = measurer.getPosition();
+            TextLayout line = measurer.nextLayout(width);
+            if (lines.size() == maxRows - 1 && measurer.getPosition() < text.length()) {
+                TextLayout ellipsis = new TextLayout("...", context.regularFont(), fontContext);
+                measurer.setPosition(start);
+                int end = width > ellipsis.getAdvance()
+                        ? measurer.nextOffset(width - ellipsis.getAdvance()) : start;
+                line = new TextLayout(text.substring(start, end).stripTrailing() + "...",
+                        context.regularFont(), fontContext);
+            }
+            lines.add(line);
+        }
+        return lines;
     }
 
     void drawGrenade(final Grenade grenade) {

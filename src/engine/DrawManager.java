@@ -978,7 +978,8 @@ public final class DrawManager {
 
     public void drawAchievementNotice(final Screen screen,
             final Achievement achievement) {
-        resultsRecordsRenderer.drawAchievementNotice(screen, achievement);
+        gameplayHudRenderer.drawNotice(screen, "Achievement unlocked: " + achievement.getName(),
+                achievement.getCondition());
     }
     public void drawAchievementResults(final Screen screen, final int score,
             final int lives, final int enemies, final float accuracy,
